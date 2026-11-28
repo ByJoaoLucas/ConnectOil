@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { schedulesApi, collectionPointsApi, usersApi } from '@/lib/api';
-import { CollectionSchedule, CollectionPoint, User, SaleType } from '@/types';
+import { schedulesApi, collectionPointsApi, usersApi, dashboardApi } from '@/lib/api';
+import { CollectionSchedule, CollectionPoint, User, SaleType, DashboardStatsDTO } from '@/types';
 import toast from 'react-hot-toast';
 import {
   Plus,
@@ -98,6 +98,31 @@ const scheduleSchema = z.object({
   path: ['scheduledDate'],
 });
 
+// StatsCard component (copied from dashboard/page.tsx)
+function StatsCard({ title, value, icon, color, bgColor }: {
+  title: string;
+  value: string | number;
+  icon: React.ReactNode;
+  color: string;
+  bgColor: string;
+}) {
+  return (
+    <div className="card">
+      <div className="card-body">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-sm font-medium text-gray-500">{title}</p>
+            <p className="text-3xl font-bold text-gray-900 mt-1">{value}</p>
+          </div>
+          <div className={`p-3 rounded-xl ${bgColor}`}>
+            <div className={`${color}`}>{icon}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function SchedulesPage() {
   const { user } = useAuth();
   const isEstablishment = user?.role === 'ESTABLISHMENT';
@@ -140,6 +165,14 @@ export default function SchedulesPage() {
     enabled: !isEstablishment,
   });
 
+  // Fetch dashboard stats for ADMIN cards
+  const { data: statsData } = useQuery({
+    queryKey: ['dashboardStats'],
+    queryFn: () => dashboardApi.getStats(),
+    enabled: isAdmin,
+  });
+
+  const stats = statsData?.data as DashboardStatsDTO | undefined;
   const schedules = schedulesData?.data || [];
   const points = pointsData?.data || [];
   const collectors = collectorsData?.data || [];
@@ -331,6 +364,33 @@ export default function SchedulesPage() {
           </button>
         )}
       </div>
+
+      {/* Admin Stats Cards */}
+      {isAdmin && stats && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <StatsCard
+            title="Agendamentos Totais"
+            value={stats.totalSchedules}
+            icon={<Calendar className="w-6 h-6" />}
+            color="text-blue-600"
+            bgColor="bg-blue-100"
+          />
+          <StatsCard
+            title="Agendamentos do Dia"
+            value={stats.todaySchedules}
+            icon={<Clock className="w-6 h-6" />}
+            color="text-green-600"
+            bgColor="bg-green-100"
+          />
+          <StatsCard
+            title="Agendamentos Pendentes"
+            value={stats.pendingSchedules}
+            icon={<AlertCircle className="w-6 h-6" />}
+            color="text-yellow-600"
+            bgColor="bg-yellow-100"
+          />
+        </div>
+      )}
 
       <div className="card">
         <div className="card-body">
