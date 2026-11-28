@@ -38,9 +38,10 @@ interface StatsCardProps {
   color: string;
   bgColor: string;
   trend?: string;
+  secondary?: string;
 }
 
-function StatsCard({ title, value, icon, color, bgColor, trend }: StatsCardProps) {
+function StatsCard({ title, value, icon, color, bgColor, trend, secondary }: StatsCardProps) {
   return (
     <div className="card">
       <div className="card-body">
@@ -49,6 +50,7 @@ function StatsCard({ title, value, icon, color, bgColor, trend }: StatsCardProps
             <p className="text-sm font-medium text-gray-500">{title}</p>
             <p className="text-3xl font-bold text-gray-900 mt-1">{value}</p>
             {trend && <p className="text-sm text-green-600 mt-1">{trend}</p>}
+            {secondary && <p className="text-sm text-gray-500 mt-1">{secondary}</p>}
           </div>
           <div className={`p-3 rounded-xl ${bgColor}`}>
             <div className={`${color}`}>{icon}</div>
@@ -266,111 +268,48 @@ function AdminStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
     <div className="space-y-4">
       <h2 className="text-lg font-semibold text-gray-900">Visão Geral do Sistema</h2>
 
+      {/* 4 Main cards with secondary text */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatsCard
-          title="Total de Pontos"
+          title="Pontos"
           value={stats.totalPoints}
+          secondary={`Ativos: ${stats.activePoints} | Cheios: ${stats.fullPoints}`}
           icon={<MapPin className="w-6 h-6" />}
           color="text-primary-600"
           bgColor="bg-primary-100"
         />
         <StatsCard
-          title="Pontos Ativos"
-          value={stats.activePoints}
-          icon={<CheckCircle className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatsCard
-          title="Pontos Cheios"
-          value={stats.fullPoints}
-          icon={<AlertCircle className="w-6 h-6" />}
-          color="text-red-600"
-          bgColor="bg-red-100"
-        />
-        <StatsCard
-          title="Pendentes Aprovação"
-          value={stats.pendingApprovalPoints}
-          icon={<Clock className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Total Coletores"
+          title="Coletores"
           value={stats.totalCollectors}
+          secondary={`Ativos: ${stats.activeCollectors}`}
           icon={<Users className="w-6 h-6" />}
           color="text-indigo-600"
           bgColor="bg-indigo-100"
         />
         <StatsCard
-          title="Coletores Ativos"
-          value={stats.activeCollectors}
-          icon={<Truck className="w-6 h-6" />}
-          color="text-teal-600"
-          bgColor="bg-teal-100"
-        />
-        <StatsCard
-          title="Total Estabelecimentos"
+          title="Estabelecimentos"
           value={stats.totalEstablishments}
+          secondary={`Ativos: ${stats.activeEstablishments}`}
           icon={<Building2 className="w-6 h-6" />}
           color="text-purple-600"
           bgColor="bg-purple-100"
         />
         <StatsCard
-          title="Estabelecimentos Ativos"
-          value={stats.activeEstablishments}
-          icon={<Target className="w-6 h-6" />}
-          color="text-pink-600"
-          bgColor="bg-pink-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Agendamentos Hoje"
-          value={stats.todaySchedules}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-        <StatsCard
-          title="Agendamentos Pendentes"
-          value={stats.pendingSchedules}
-          icon={<Clock className="w-6 h-6" />}
-          color="text-yellow-600"
-          bgColor="bg-yellow-100"
-        />
-        <StatsCard
-          title="Volume Total Coletado"
+          title="Volume"
           value={`${(stats.totalVolume || 0).toLocaleString('pt-BR')} L`}
+          secondary={`Este mês: ${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
           icon={<Package className="w-6 h-6" />}
-          color="text-purple-600"
-          bgColor="bg-purple-100"
-        />
-        <StatsCard
-          title="Volume Este Mês"
-          value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
-          icon={<TrendingUp className="w-6 h-6" />}
           color="text-green-600"
           bgColor="bg-green-100"
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Queue cards - keep exactly as they were */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <StatsCard
-          title="Total de Coletas"
-          value={stats.totalRecords}
-          icon={<Package className="w-6 h-6" />}
-          color="text-indigo-600"
-          bgColor="bg-indigo-100"
-        />
-        <StatsCard
-          title="Coletas Este Mês"
-          value={stats.monthRecords}
-          icon={<Calendar className="w-6 h-6" />}
+          title="Pendentes Aprovação"
+          value={stats.pendingApprovalPoints}
+          icon={<Clock className="w-6 h-6" />}
           color="text-blue-600"
           bgColor="bg-blue-100"
         />
@@ -380,13 +319,6 @@ function AdminStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
           icon={<XCircle className="w-6 h-6" />}
           color="text-orange-600"
           bgColor="bg-orange-100"
-        />
-        <StatsCard
-          title="Atrasados"
-          value={stats.overdueSchedules}
-          icon={<AlertCircle className="w-6 h-6" />}
-          color="text-red-600"
-          bgColor="bg-red-100"
         />
       </div>
     </div>
@@ -717,10 +649,12 @@ export default function DashboardPage() {
         </>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} />
-        <RecentRecords records={userRecords} userRole={user?.role || ''} />
-      </div>
+      {user?.role !== 'ADMIN' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} />
+          <RecentRecords records={userRecords} userRole={user?.role || ''} />
+        </div>
+      )}
     </div>
   );
 }

@@ -2,17 +2,36 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import DashboardPage from './page';
 
+const mockCollectorUser = {
+  id: 'collector-1',
+  name: 'João',
+  email: 'joao@example.com',
+  role: 'COLLECTOR',
+  isActive: true,
+};
+
+const mockEstablishmentUser = {
+  id: 'estab-1',
+  name: 'Estabelecimento',
+  email: 'estab@example.com',
+  role: 'ESTABLISHMENT',
+  isActive: true,
+};
+
+const mockAdminUser = {
+  id: 'admin-1',
+  name: 'Admin',
+  email: 'admin@example.com',
+  role: 'ADMIN',
+  isActive: true,
+};
+
 jest.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({
-    user: {
-      id: 'collector-1',
-      name: 'João',
-      role: 'COLLECTOR',
-      email: 'joao@example.com',
-      isActive: true,
-    },
-  }),
+  useAuth: jest.fn(),
+  AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
+
+const { useAuth } = require('@/contexts/AuthContext');
 
 jest.mock('@/lib/api', () => ({
   dashboardApi: { getStats: jest.fn() },
@@ -110,28 +129,90 @@ jest.mock('@tanstack/react-query', () => ({
 }));
 
 describe('DashboardPage', () => {
-  it('shows summary cards for collection data', () => {
-    render(<DashboardPage />);
-
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
-    expect(screen.getByText('Pontos Atribuídos')).toBeInTheDocument();
-    expect(screen.getByText('Pontos Ativos')).toBeInTheDocument();
-    expect(screen.getByText('Pontos Cheios')).toBeInTheDocument();
-    expect(screen.getByText('Agendamentos Hoje')).toBeInTheDocument();
+  beforeEach(() => {
+    jest.clearAllMocks();
   });
 
-  it('renders recent schedules and collection records', () => {
-    render(<DashboardPage />);
+  describe('for COLLECTOR role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({ user: mockCollectorUser });
+    });
 
-    expect(screen.getByText('Meus Agendamentos Atribuídos')).toBeInTheDocument();
-    expect(screen.getByText('Minhas Últimas Coletas')).toBeInTheDocument();
-    expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Pendente').length).toBeGreaterThan(0);
+    it('shows collector summary cards', () => {
+      render(<DashboardPage />);
+
+      expect(screen.getByText('Dashboard')).toBeInTheDocument();
+      expect(screen.getByText('Pontos Atribuídos')).toBeInTheDocument();
+      expect(screen.getByText('Pontos Ativos')).toBeInTheDocument();
+      expect(screen.getByText('Pontos Cheios')).toBeInTheDocument();
+      expect(screen.getByText('Agendamentos Hoje')).toBeInTheDocument();
+    });
+
+    it('renders recent schedules and collection records for collector', () => {
+      render(<DashboardPage />);
+
+      expect(screen.getByText('Meus Agendamentos Atribuídos')).toBeInTheDocument();
+      expect(screen.getByText('Minhas Últimas Coletas')).toBeInTheDocument();
+      expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Pendente').length).toBeGreaterThan(0);
+    });
+
+    it('applies collector filters to schedules and records', () => {
+      render(<DashboardPage />);
+
+      expect(screen.getByText('120')).toBeInTheDocument();
+    });
   });
 
-  it('applies collector filters to schedules and records', () => {
-    render(<DashboardPage />);
+  describe('for ESTABLISHMENT role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({ user: mockEstablishmentUser });
+    });
 
-    expect(screen.getByText('120')).toBeInTheDocument();
+    it('shows establishment summary cards', () => {
+      render(<DashboardPage />);
+
+      expect(screen.getByText('Dashboard')).toBeInTheDocument();
+      expect(screen.getByText('Meus Pontos')).toBeInTheDocument();
+      expect(screen.getByText('Pontos Ativos')).toBeInTheDocument();
+      expect(screen.getByText('Pontos Cheios')).toBeInTheDocument();
+      expect(screen.getByText('Agendamentos Hoje')).toBeInTheDocument();
+    });
+
+    it('renders recent schedules and collection records for establishment', () => {
+      render(<DashboardPage />);
+
+      expect(screen.getByText('Próximos Agendamentos')).toBeInTheDocument();
+      expect(screen.getByText('Últimas Coletas')).toBeInTheDocument();
+      expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('for ADMIN role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({ user: mockAdminUser });
+    });
+
+    it('shows admin summary cards (4 main + 2 queue)', () => {
+      render(<DashboardPage />);
+
+      expect(screen.getByText('Dashboard')).toBeInTheDocument();
+      expect(screen.getByText('Pontos')).toBeInTheDocument();
+      expect(screen.getByText('Coletores')).toBeInTheDocument();
+      expect(screen.getByText('Estabelecimentos')).toBeInTheDocument();
+      expect(screen.getByText('Volume')).toBeInTheDocument();
+      expect(screen.getByText('Pendentes Aprovação')).toBeInTheDocument();
+      expect(screen.getByText('Pendentes Verificação')).toBeInTheDocument();
+    });
+
+    it('does NOT render recent schedules and collection records for admin', () => {
+      render(<DashboardPage />);
+
+      // Admin should NOT see "Próximos Agendamentos" or "Últimas Coletas"
+      expect(screen.queryByText('Próximos Agendamentos')).not.toBeInTheDocument();
+      expect(screen.queryByText('Últimas Coletas')).not.toBeInTheDocument();
+      expect(screen.queryByText('Meus Agendamentos Atribuídos')).not.toBeInTheDocument();
+      expect(screen.queryByText('Minhas Últimas Coletas')).not.toBeInTheDocument();
+    });
   });
 });
