@@ -324,10 +324,12 @@ export default function SchedulesPage() {
             {isEstablishment ? 'Gerencie seus agendamentos de coleta' : 'Gerencie os agendamentos de coleta'}
           </p>
         </div>
-        <button onClick={openCreateModal} className="btn-primary">
-          <Plus className="w-4 h-4 mr-2" />
-          Novo Agendamento
-        </button>
+        {!isAdmin && (
+          <button onClick={openCreateModal} className="btn-primary">
+            <Plus className="w-4 h-4 mr-2" />
+            Novo Agendamento
+          </button>
+        )}
       </div>
 
       <div className="card">

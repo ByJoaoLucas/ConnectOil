@@ -2,6 +2,29 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import RecordsPage from './page';
 
+const mockCollectorUser = {
+  id: 'user-1',
+  name: 'Coletor Teste',
+  email: 'collector@test.com',
+  role: 'COLLECTOR',
+  isActive: true,
+};
+
+const mockAdminUser = {
+  id: 'user-2',
+  name: 'Admin Teste',
+  email: 'admin@test.com',
+  role: 'ADMIN',
+  isActive: true,
+};
+
+jest.mock('@/contexts/AuthContext', () => ({
+  useAuth: jest.fn(),
+  AuthProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+const { useAuth } = require('@/contexts/AuthContext');
+
 jest.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => {
     if (queryKey[0] === 'records') {
@@ -57,25 +80,54 @@ jest.mock('next/link', () => ({
 }));
 
 describe('RecordsPage', () => {
-  it('renders records and filters by search', () => {
-    render(<RecordsPage />);
-
-    expect(screen.getByText('Registros de Coleta')).toBeInTheDocument();
-    expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
-
-    fireEvent.change(
-      screen.getByPlaceholderText('Buscar por ponto, coletor, observações...'),
-      { target: { value: 'inexistente' } },
-    );
-
-    expect(screen.getByText('Nenhum registro encontrado')).toBeInTheDocument();
+  beforeEach(() => {
+    jest.clearAllMocks();
   });
 
-  it('opens the create record modal', () => {
-    render(<RecordsPage />);
+  describe('for COLLECTOR role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({ user: mockCollectorUser });
+    });
 
-    fireEvent.click(screen.getByText('Novo Registro'));
+    it('renders records and filters by search', () => {
+      render(<RecordsPage />);
 
-    expect(screen.getByText('Novo Registro de Coleta')).toBeInTheDocument();
+      expect(screen.getByText('Registros de Coleta')).toBeInTheDocument();
+      expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+
+      fireEvent.change(
+        screen.getByPlaceholderText('Buscar por ponto, coletor, observações...'),
+        { target: { value: 'inexistente' } },
+      );
+
+      expect(screen.getByText('Nenhum registro encontrado')).toBeInTheDocument();
+    });
+
+    it('opens the create record modal', () => {
+      render(<RecordsPage />);
+
+      fireEvent.click(screen.getByText('Novo Registro'));
+
+      expect(screen.getByText('Novo Registro de Coleta')).toBeInTheDocument();
+    });
+  });
+
+  describe('for ADMIN role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({ user: mockAdminUser });
+    });
+
+    it('does not show "Novo Registro" button for ADMIN', () => {
+      render(<RecordsPage />);
+
+      expect(screen.queryByText('Novo Registro')).not.toBeInTheDocument();
+    });
+
+    it('still shows records table for ADMIN', () => {
+      render(<RecordsPage />);
+
+      expect(screen.getByText('Registros de Coleta')).toBeInTheDocument();
+      expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+    });
   });
 });

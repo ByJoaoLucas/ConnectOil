@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { useAuth } from '@/contexts/AuthContext';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -70,6 +71,8 @@ const recordSchema = z.object({
 });
 
 export default function RecordsPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [search, setSearch] = useState('');
   const [pointFilter, setPointFilter] = useState('');
   const [collectorFilter, setCollectorFilter] = useState('');
@@ -200,10 +203,12 @@ export default function RecordsPage() {
           <h1 className="page-title">Registros de Coleta</h1>
           <p className="page-subtitle">Gerencie os registros de coleta de óleo</p>
         </div>
-        <button onClick={openCreateModal} className="btn-primary">
-          <Plus className="w-4 h-4 mr-2" />
-          Novo Registro
-        </button>
+        {!isAdmin && (
+          <button onClick={openCreateModal} className="btn-primary">
+            <Plus className="w-4 h-4 mr-2" />
+            Novo Registro
+          </button>
+        )}
       </div>
 
       <div className="card">

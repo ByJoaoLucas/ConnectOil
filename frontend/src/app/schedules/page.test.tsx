@@ -122,6 +122,14 @@ const mockCollectorUser = {
   isActive: true,
 };
 
+const mockAdminUser = {
+  id: 'user-3',
+  name: 'Admin Teste',
+  email: 'admin@test.com',
+  role: 'ADMIN',
+  isActive: true,
+};
+
 describe('SchedulesPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -285,6 +293,25 @@ describe('SchedulesPage', () => {
 
       const confirmButton = screen.getByText('Confirmar Cancelamento');
       expect(confirmButton).not.toBeDisabled();
+    });
+  });
+
+  describe('for ADMIN role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({ user: mockAdminUser });
+    });
+
+    it('does not show "Novo Agendamento" button for ADMIN', () => {
+      render(<SchedulesPage />);
+
+      expect(screen.queryByText('Novo Agendamento')).not.toBeInTheDocument();
+    });
+
+    it('still shows schedules table for ADMIN', () => {
+      render(<SchedulesPage />);
+
+      expect(screen.getByText('Agendamentos')).toBeInTheDocument();
+      expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
     });
   });
 });

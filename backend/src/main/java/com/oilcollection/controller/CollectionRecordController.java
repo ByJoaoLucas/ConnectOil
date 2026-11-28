@@ -107,7 +107,7 @@ public class CollectionRecordController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR')")
+    @PreAuthorize("hasRole('COLLECTOR')")
     @Operation(summary = "Create new collection record")
     public ResponseEntity<CollectionRecordDTO> createRecord(
             @Valid @RequestBody CollectionRecordDTO request,
