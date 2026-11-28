@@ -43,7 +43,7 @@ const userSchema = z.object({
   cpf: z.string().regex(/^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/, 'CPF inválido (formato: 000.000.000-00)'),
   phoneNumber: z.string().optional(),
   password: z.string().min(6, 'Senha deve ter pelo menos 6 caracteres').optional().or(z.literal('')),
-  role: z.enum(['ADMIN', 'COLLECTOR', 'CLIENT']),
+  role: z.enum(['ADMIN', 'COLLECTOR', 'ESTABLISHMENT']),
 });
 
 export default function UsersPage() {
@@ -195,7 +195,7 @@ export default function UsersPage() {
                 <option value="ALL">Todos os perfis</option>
                 <option value="ADMIN">Administrador</option>
                 <option value="COLLECTOR">Coletor</option>
-                <option value="CLIENT">Cliente</option>
+                <option value="ESTABLISHMENT">Estabelecimento</option>
               </select>
             </div>
             <div className="relative">
@@ -257,7 +257,8 @@ export default function UsersPage() {
                         <td>
                           <span className={`badge ${
                             user.role === 'ADMIN' ? 'badge-purple' :
-                            user.role === 'COLLECTOR' ? 'badge-green' : 'badge-gray'
+                            user.role === 'COLLECTOR' ? 'badge-green' :
+                            user.role === 'ESTABLISHMENT' ? 'badge-blue' : 'badge-gray'
                           }`}>
                             {USER_ROLE_LABELS[user.role as keyof typeof USER_ROLE_LABELS]}
                           </span>
@@ -357,7 +358,7 @@ function UserForm({
       cpf: '',
       phoneNumber: '',
       password: '',
-      role: 'CLIENT',
+      role: 'COLLECTOR',
     },
   });
 
@@ -409,7 +410,6 @@ function UserForm({
         <div>
           <label className="label">Perfil *</label>
           <select {...register('role')} className={`input ${errors.role ? 'input-error' : ''}`}>
-            <option value="CLIENT">Cliente</option>
             <option value="COLLECTOR">Coletor</option>
             <option value="ADMIN">Administrador</option>
           </select>
