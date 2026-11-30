@@ -7,6 +7,9 @@ import com.oilcollection.controller.CollectorCoverageController;
 import com.oilcollection.controller.ExchangeItemController;
 import com.oilcollection.controller.IncidentController;
 import com.oilcollection.controller.SystemConfigController;
+import com.oilcollection.dto.CollectionScheduleDTO;
+import com.oilcollection.model.CollectionPoint;
+import com.oilcollection.model.User;
 import com.oilcollection.repository.CollectionPointRepository;
 import com.oilcollection.service.CollectionPointService;
 import com.oilcollection.service.CollectionRecordService;
@@ -16,18 +19,33 @@ import com.oilcollection.service.ExchangeItemService;
 import com.oilcollection.service.IncidentService;
 import com.oilcollection.service.SystemConfigService;
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.test.context.support.WithSecurityContext;
+import org.springframework.security.test.context.support.WithSecurityContextFactory;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.Target;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import static java.lang.annotation.ElementType.METHOD;
+import static java.lang.annotation.RetentionPolicy.RUNTIME;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,17 +61,38 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         SystemConfigController.class,
         CollectorCoverageController.class
 })
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class EndpointAuthorizationTest {
+
+    private static final UUID TEST_USER_ID = UUID.fromString("6b76fbad-4cea-4fc6-9aa3-f58446c2a853");
+
+    @Retention(RUNTIME)
+    @Target(METHOD)
+    @WithSecurityContext(factory = MockOilUserSecurityContextFactory.class)
+    public @interface WithMockOilUser {
+        User.UserRole role();
+    }
+
+    public static class MockOilUserSecurityContextFactory
+            implements WithSecurityContextFactory<WithMockOilUser> {
+        @Override
+        public SecurityContext createSecurityContext(WithMockOilUser annotation) {
+            User user = mockUser(annotation.role());
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(new UsernamePasswordAuthenticationToken(
+                    user, null, List.of(new SimpleGrantedAuthority("ROLE_" + annotation.role().name()))));
+            return context;
+        }
+    }
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockBean
-    private JwtAuthenticationFilter jwtAuthenticationFilter;
+    private JpaMetamodelMappingContext jpaMetamodelMappingContext;
 
     @MockBean
-    private JpaMetamodelMappingContext jpaMetamodelMappingContext;
+    private JwtTokenProvider jwtTokenProvider;
 
     @MockBean
     private UserDetailsService userDetailsService;
@@ -82,8 +121,18 @@ class EndpointAuthorizationTest {
     @MockBean
     private CollectorCoverageService collectorCoverageService;
 
+    private static User mockUser(User.UserRole role) {
+        return mock(User.class, invocation -> switch (invocation.getMethod().getName()) {
+            case "getId" -> TEST_USER_ID;
+            case "getRole" -> role;
+            case "getUsername" -> "test@example.com";
+            case "getAuthorities" -> List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+            default -> Answers.RETURNS_DEFAULTS.answer(invocation);
+        });
+    }
+
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanCreateCollectionPoint() throws Exception {
         String body = """
                 {
@@ -101,7 +150,7 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanUpdateOwnCollectionPoint() throws Exception {
         String body = """
                 {
@@ -119,24 +168,24 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetMyPoints() throws Exception {
         mockMvc.perform(get("/api/collection-points/my-points"))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanCreateSchedule() throws Exception {
         String body = """
                 {
                   "collectionPointId": "%s",
-                  "scheduledDate": "2025-12-31",
+                  "scheduledDate": "%s",
                   "startTime": "10:00:00",
                   "estimatedVolumeLiters": 100,
                   "saleType": "SALE"
                 }
-                """.formatted(UUID.randomUUID());
+                """.formatted(UUID.randomUUID(), LocalDate.now().plusDays(1));
 
         mockMvc.perform(post("/api/schedules")
                         .contentType("application/json")
@@ -145,17 +194,17 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockOilUser(role = User.UserRole.ADMIN)
     void adminCannotCreateSchedule() throws Exception {
         String body = """
                 {
                   "collectionPointId": "%s",
-                  "scheduledDate": "2025-12-31",
+                  "scheduledDate": "%s",
                   "startTime": "10:00:00",
                   "estimatedVolumeLiters": 100,
                   "saleType": "SALE"
                 }
-                """.formatted(UUID.randomUUID());
+                """.formatted(UUID.randomUUID(), LocalDate.now().plusDays(1));
 
         mockMvc.perform(post("/api/schedules")
                         .contentType("application/json")
@@ -164,7 +213,7 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockOilUser(role = User.UserRole.ADMIN)
     void adminCannotCreateCollectionRecord() throws Exception {
         String body = """
                 {
@@ -182,7 +231,7 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanCancelScheduleWithTwoHours() throws Exception {
         String body = "reason=Emergência";
         mockMvc.perform(put("/api/schedules/{id}/cancel", UUID.randomUUID())
@@ -191,14 +240,14 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetMySchedules() throws Exception {
         mockMvc.perform(get("/api/schedules/my-schedules"))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanConfirmCollection() throws Exception {
         mockMvc.perform(put("/api/records/{id}/confirm", UUID.randomUUID())
                         .param("confirmationCode", "123456"))
@@ -206,14 +255,14 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetCollectionCertificate() throws Exception {
         mockMvc.perform(get("/api/records/{id}/certificate", UUID.randomUUID()))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanCreateIncident() throws Exception {
         String body = """
                 {
@@ -232,49 +281,64 @@ class EndpointAuthorizationTest {
 
     // US03 - Establishment can access schedule GET endpoints (filtered by ownership)
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetAllSchedules() throws Exception {
         mockMvc.perform(get("/api/schedules"))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetAllSchedulesList() throws Exception {
         mockMvc.perform(get("/api/schedules/list"))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetScheduleById() throws Exception {
+        CollectionScheduleDTO schedule = mock(CollectionScheduleDTO.class, invocation ->
+                "getCollectionPointEstablishmentId".equals(invocation.getMethod().getName())
+                        ? TEST_USER_ID
+                        : null);
+        when(collectionScheduleService.getScheduleById(any()))
+                .thenReturn(schedule);
+
         mockMvc.perform(get("/api/schedules/{id}", UUID.randomUUID()))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetSchedulesByPoint() throws Exception {
+        User establishment = mockUser(User.UserRole.ESTABLISHMENT);
+        CollectionPoint point = mock(CollectionPoint.class, invocation ->
+                "getEstablishment".equals(invocation.getMethod().getName())
+                        ? establishment
+                        : null);
+        when(collectionPointRepository.findById(any()))
+                .thenReturn(Optional.of(point));
+
         mockMvc.perform(get("/api/schedules/point/{pointId}", UUID.randomUUID()))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "ESTABLISHMENT")
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetSchedulesByDate() throws Exception {
         mockMvc.perform(get("/api/schedules/date/{date}", "2025-12-31"))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "COLLECTOR")
+    @WithMockOilUser(role = User.UserRole.COLLECTOR)
     void collectorCanGetExchangeItemsBySchedule() throws Exception {
         mockMvc.perform(get("/api/exchange-items/schedule/{scheduleId}", UUID.randomUUID()))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "COLLECTOR")
+    @WithMockOilUser(role = User.UserRole.COLLECTOR)
     void collectorCanGetBaseOilPrice() throws Exception {
         when(systemConfigService.getBaseOilPricePerLiter()).thenReturn(BigDecimal.valueOf(5));
 
@@ -283,14 +347,14 @@ class EndpointAuthorizationTest {
     }
 
     @Test
-    @WithMockUser(roles = "COLLECTOR")
+    @WithMockOilUser(role = User.UserRole.COLLECTOR)
     void collectorCanGetCollectorCoverage() throws Exception {
         mockMvc.perform(get("/api/collector-coverage/{id}", UUID.randomUUID()))
                 .andExpect(status().isOk());
     }
 
     @Test
-    @WithMockUser(roles = "COLLECTOR")
+    @WithMockOilUser(role = User.UserRole.COLLECTOR)
     void collectorCanCancelScheduleAnytime() throws Exception {
         mockMvc.perform(put("/api/schedules/{id}/cancel", UUID.randomUUID())
                         .param("reason", "Imprevisto"))
