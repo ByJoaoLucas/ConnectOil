@@ -38,7 +38,7 @@ describe('LoginPage', () => {
   it('renders the login form', () => {
     render(<LoginPage />);
 
-    expect(screen.getByText('Sistema de Coleta de Óleo')).toBeInTheDocument();
+    expect(screen.getByText('Connect Oil')).toBeInTheDocument();
     expect(screen.getByLabelText('E-mail')).toBeInTheDocument();
     expect(screen.getByLabelText('Senha')).toBeInTheDocument();
   });

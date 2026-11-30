@@ -82,6 +82,10 @@ public class DashboardService {
         long totalEstablishments = userRepository.countByRole(User.UserRole.ESTABLISHMENT);
         long activeEstablishments = userRepository.countByRoleAndIsActive(User.UserRole.ESTABLISHMENT, true);
 
+        // Other user groups
+        long totalClients = userRepository.countByRole(User.UserRole.CLIENT);
+        long activeClients = userRepository.countByRoleAndIsActive(User.UserRole.CLIENT, true);
+
         log.debug("{} Dashboard ADMIN - Pontos: total={}, ativos={}, cheios={}, pendentes={}", LOG_PREFIX, totalPoints, activePoints, fullPoints, pendingApprovalPoints);
         log.debug("{} Dashboard ADMIN - Agendamentos: total={}, pendentes={}, confirmados={}, hoje={}, atrasados={}", LOG_PREFIX, totalSchedules, pendingSchedules, confirmedSchedules, todaySchedules, overdueSchedules);
         log.debug("{} Dashboard ADMIN - Registros: total={}, pendentesVerificacao={}, mes={}, volumeTotal={}, volumeMes={}", LOG_PREFIX, totalRecords, pendingVerification, monthRecords, totalVolume, monthVolume);
@@ -110,6 +114,8 @@ public class DashboardService {
                 .activeCollectors(activeCollectors)
                 .totalEstablishments(totalEstablishments)
                 .activeEstablishments(activeEstablishments)
+                .totalClients(totalClients)
+                .activeClients(activeClients)
                 .build();
     }
 
@@ -187,6 +193,8 @@ public class DashboardService {
                 .activeCollectors(0L)
                 .totalEstablishments(0L)
                 .activeEstablishments(0L)
+                .totalClients(0L)
+                .activeClients(0L)
                 .build();
     }
 
@@ -277,6 +285,8 @@ public class DashboardService {
                 .activeCollectors(0L)
                 .totalEstablishments(0L)
                 .activeEstablishments(0L)
+                .totalClients(0L)
+                .activeClients(0L)
                 // Collector specific
                 .inProgressSchedules(inProgressSchedules)
                 .completedSchedules(completedSchedules)
@@ -305,6 +315,8 @@ public class DashboardService {
                 .activeCollectors(0L)
                 .totalEstablishments(0L)
                 .activeEstablishments(0L)
+                .totalClients(0L)
+                .activeClients(0L)
                 .inProgressSchedules(0L)
                 .completedSchedules(0L)
                 .avgQuality(0.0)

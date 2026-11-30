@@ -182,8 +182,8 @@ export const schedulesApi = {
   getByCollectorAndDateRange: (collectorId: string, start: string, end: string) =>
     api.get(`/schedules/collector/${collectorId}/range`, { params: { start, end } }),
   // US03 - Collector endpoint (assigned + available)
-  getMySchedules: () =>
-    api.get('/schedules/collector/me'),
+  getMySchedules: (params?: { date?: string; city?: string; state?: string }) =>
+    api.get('/schedules/collector/me', { params }),
   // US02 - Establishment endpoints
   getEstablishmentSchedules: (params?: { page?: number; size?: number }) =>
     api.get('/schedules/my-schedules', { params }),
@@ -230,6 +230,10 @@ export const recordsApi = {
     api.get('/records/pending-verification'),
   getPendingVerificationByCollector: (collectorId: string) =>
     api.get(`/records/collector/${collectorId}/pending-verification`),
+  getPendingEstablishmentConfirmations: () =>
+    api.get('/records/establishment/pending-confirmation'),
+  confirmCollection: (id: string, confirmationCode: string) =>
+    api.put(`/records/${id}/confirm`, null, { params: { confirmationCode } }),
   create: (data: any) =>
     api.post('/records', data),
   update: (id: string, data: any) =>
@@ -352,6 +356,8 @@ export const systemConfigApi = {
     api.get(`/system-config/${key}`),
   getAllAsList: () =>
     api.get('/system-config/list'),
+  getDiscrepancyThreshold: () =>
+    api.get('/system-config/threshold/discrepancy'),
   create: (data: any) =>
     api.post('/system-config', data),
   update: (configKey: string, configValue: string) =>

@@ -74,7 +74,11 @@ export interface CollectionSchedule {
   id: string;
   collectionPointId: string;
   collectionPointName?: string;
-  collectorId: string;
+  collectorId?: string | null;
+  collectionPointAddress?: string;
+  collectionPointNeighborhood?: string;
+  collectionPointCity?: string;
+  collectionPointState?: string;
   collectorName?: string;
   scheduledDate: string;
   startTime: string;
@@ -111,6 +115,7 @@ export interface CollectionRecord {
   scheduleId?: string;
   collectionDate: string;
   volumeCollectedLiters: number;
+  actualVolumeLiters?: number;
   oilType?: string;
   containerCount?: number;
   containerType?: string;
@@ -134,6 +139,7 @@ export interface CollectionRecord {
   discrepancyFlag?: boolean;
   discrepancyDetails?: string;
   certificateCode?: string;
+  scheduleCompleted?: boolean;
   createdAt?: string;
   updatedAt?: string;
   isHighQuality: boolean;
@@ -197,6 +203,8 @@ export interface DashboardStatsDTO {
   activeCollectors: number;
   totalEstablishments: number;
   activeEstablishments: number;
+  totalClients: number;
+  activeClients: number;
 
   // Collector specific
   avgQuality: number;

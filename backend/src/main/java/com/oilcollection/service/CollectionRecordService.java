@@ -25,7 +25,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.UUID;
 
 @Service
@@ -45,7 +45,7 @@ public class CollectionRecordService {
     private static final int CONFIRMATION_CODE_LENGTH = 8;
     private static final String CERTIFICATE_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final int CERTIFICATE_CODE_LENGTH = 12;
-    private final Random random = new Random();
+    private final SecureRandom random = new SecureRandom();
 
     private static final String LOG_PREFIX = "[CollectionRecordService]";
 
@@ -133,6 +133,19 @@ public class CollectionRecordService {
                 .stream().map(CollectionRecordDTO::fromEntity).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<CollectionRecordDTO> getPendingEstablishmentConfirmations(User establishment) {
+        return recordRepository
+                .findByCollectionPoint_EstablishmentAndEstablishmentConfirmedFalseOrderByCollectionDateDesc(establishment)
+                .stream()
+                .map(record -> {
+                    CollectionRecordDTO dto = CollectionRecordDTO.fromEntity(record);
+                    dto.setConfirmationCode(null);
+                    return dto;
+                })
+                .toList();
+    }
+
     @Transactional
     public CollectionRecordDTO createRecord(CollectionRecordDTO request, User createdBy, String ipAddress, String userAgent) {
         log.info("{} Criando registro de coleta para ponto ID: {} por coletor ID: {} (criado por: {})",
@@ -154,6 +167,9 @@ public class CollectionRecordService {
             log.warn("{} Usuário não é coletor: {} (role: {})", LOG_PREFIX, collector.getEmail(), collector.getRole());
             throw new BusinessException("Usuário deve ter papel de COLETOR", "INVALID_COLLECTOR_ROLE");
         }
+        if (createdBy.getRole() == User.UserRole.COLLECTOR && !createdBy.getId().equals(collector.getId())) {
+            throw new BusinessException("Você só pode registrar suas próprias coletas", "UNAUTHORIZED_ACTION");
+        }
 
         CollectionSchedule schedule = null;
         if (request.getScheduleId() != null) {
@@ -163,7 +179,7 @@ public class CollectionRecordService {
                         return new ResourceNotFoundException("Schedule", "id", request.getScheduleId());
                     });
 
-            if (!schedule.getCollector().getId().equals(collector.getId())) {
+            if (schedule.getCollector() == null || !schedule.getCollector().getId().equals(collector.getId())) {
                 log.warn("{} Agendamento {} não pertence ao coletor {}", LOG_PREFIX, schedule.getId(), collector.getId());
                 throw new BusinessException("Agendamento não pertence a este coletor", "SCHEDULE_MISMATCH");
             }
@@ -171,7 +187,16 @@ public class CollectionRecordService {
                 log.warn("{} Agendamento {} não pertence ao ponto de coleta {}", LOG_PREFIX, schedule.getId(), point.getId());
                 throw new BusinessException("Agendamento não pertence a este ponto de coleta", "SCHEDULE_MISMATCH");
             }
+            if (createdBy.getRole() == User.UserRole.COLLECTOR
+                    && schedule.getStatus() != CollectionSchedule.ScheduleStatus.IN_PROGRESS) {
+                throw new BusinessException("A coleta precisa estar em andamento antes do registro", "INVALID_SCHEDULE_STATUS");
+            }
+            if (recordRepository.existsBySchedule(schedule)) {
+                throw new BusinessException("Já existe um registro para este agendamento", "RECORD_ALREADY_EXISTS");
+            }
             log.debug("{} Registro vinculado ao agendamento: {}", LOG_PREFIX, schedule.getId());
+        } else if (createdBy.getRole() == User.UserRole.COLLECTOR) {
+            throw new BusinessException("É necessário vincular o registro a um agendamento", "SCHEDULE_REQUIRED");
         }
 
         // US05, US14 - Generate confirmation code
@@ -180,15 +205,19 @@ public class CollectionRecordService {
         // US05 - Discrepancy detection
         boolean discrepancyFlag = false;
         String discrepancyDetails = null;
-        if (schedule != null && schedule.getEstimatedVolumeLiters() != null && request.getVolumeCollectedLiters() != null) {
-            int estimated = schedule.getEstimatedVolumeLiters();
-            int actual = request.getVolumeCollectedLiters().intValue();
+        if (schedule != null && schedule.getEstimatedVolumeLiters() != null
+                && request.getVolumeCollectedLiters() != null) {
+            BigDecimal estimated = BigDecimal.valueOf(schedule.getEstimatedVolumeLiters());
+            BigDecimal actual = request.getVolumeCollectedLiters();
             int threshold = systemConfigService.getDiscrepancyThresholdPercentage();
-            double diffPercentage = Math.abs((actual - estimated) * 100.0 / estimated);
+            double diffPercentage = actual.subtract(estimated).abs()
+                    .multiply(BigDecimal.valueOf(100))
+                    .divide(estimated, 2, java.math.RoundingMode.HALF_UP)
+                    .doubleValue();
 
             if (diffPercentage > threshold) {
                 discrepancyFlag = true;
-                discrepancyDetails = String.format("Discrepância de volume: estimado %dL, real %dL (%.1f%% de diferença)",
+                discrepancyDetails = String.format("Discrepância de volume: estimado %sL, real %sL (%.1f%% de diferença)",
                         estimated, actual, diffPercentage);
                 log.warn("{} Discrepância detectada no registro: estimado={}L, real={}L, diferença={}%", LOG_PREFIX, estimated, actual, diffPercentage);
             }
@@ -200,6 +229,7 @@ public class CollectionRecordService {
         record.setSchedule(schedule);
         record.setCollectionDate(request.getCollectionDate());
         record.setVolumeCollectedLiters(request.getVolumeCollectedLiters());
+        record.setActualVolumeLiters(request.getVolumeCollectedLiters());
         record.setOilType(request.getOilType());
         record.setContainerCount(request.getContainerCount());
         record.setContainerType(request.getContainerType());
@@ -230,34 +260,26 @@ public class CollectionRecordService {
         pointRepository.save(point);
         log.debug("{} Volume do ponto {} atualizado para: {}L", LOG_PREFIX, point.getName(), point.getCurrentVolumeLiters());
 
-        // Update schedule if linked
-        if (schedule != null && (schedule.getStatus() == CollectionSchedule.ScheduleStatus.IN_PROGRESS || schedule.getStatus() == CollectionSchedule.ScheduleStatus.CONFIRMED)) {
-            schedule.setStatus(CollectionSchedule.ScheduleStatus.COMPLETED);
-            schedule.setCompletedAt(LocalDateTime.now());
-            scheduleRepository.save(schedule);
-            log.debug("{} Agendamento {} marcado como concluído", LOG_PREFIX, schedule.getId());
-        }
-
         // Log audit
         auditLogService.logCreate("COLLECTION_RECORD", savedRecord.getId(), createdBy,
                 toJson(savedRecord), ipAddress, userAgent);
 
         // US05 - Notify about discrepancy if detected
         if (discrepancyFlag) {
-            UUID notifyUserId = point.getCollector() != null ? point.getCollector().getId() : collector.getId();
-            notificationService.notifyDiscrepancy(notifyUserId, savedRecord.getId(), discrepancyDetails);
-            log.debug("{} Notificação de discrepância enviada para usuário ID: {}", LOG_PREFIX, notifyUserId);
+            notificationService.notifyDiscrepancy(collector.getId(), savedRecord.getId(), discrepancyDetails);
+            if (point.getEstablishment() != null
+                    && !point.getEstablishment().getId().equals(collector.getId())) {
+                notificationService.notifyDiscrepancy(
+                        point.getEstablishment().getId(), savedRecord.getId(), discrepancyDetails);
+            }
+        }
+        if (schedule != null && point.getEstablishment() != null) {
+            notificationService.notifyCollectionPendingConfirmation(
+                    point.getEstablishment().getId(), savedRecord.getId());
         }
 
-        // US03 - Notify schedule completed
-        if (schedule != null) {
-            notificationService.notifyScheduleCompleted(collector.getId(), schedule.getId());
-            notificationService.notifyCertificateReady(collector.getId(), savedRecord.getId());
-            log.debug("{} Notificações de conclusão e certificado enviadas para coletor: {}", LOG_PREFIX, collector.getEmail());
-        }
-
-        log.info("{} Registro de coleta criado: ID={}, {}L do ponto {} (código confirmação: {})",
-                LOG_PREFIX, savedRecord.getId(), request.getVolumeCollectedLiters(), point.getName(), confirmationCode);
+        log.info("{} Registro de coleta criado e aguardando confirmação: ID={}, {}L do ponto {}",
+                LOG_PREFIX, savedRecord.getId(), request.getVolumeCollectedLiters(), point.getName());
         return CollectionRecordDTO.fromEntity(savedRecord);
     }
 
@@ -271,9 +293,9 @@ public class CollectionRecordService {
                     return new ResourceNotFoundException("Collection Record", "id", id);
                 });
 
-        if (record.getVerifiedByManager()) {
-            log.warn("{} Tentativa de atualizar registro verificado: {}", LOG_PREFIX, id);
-            throw new BusinessException("Não é possível atualizar registro verificado", "RECORD_VERIFIED");
+        if (isCompleted(record)) {
+            log.warn("{} Tentativa de atualizar registro concluído: {}", LOG_PREFIX, id);
+            throw new BusinessException("Não é possível atualizar uma coleta concluída", "RECORD_COMPLETED");
         }
 
         String oldValues = toJson(record);
@@ -289,6 +311,7 @@ public class CollectionRecordService {
 
         record.setCollectionDate(request.getCollectionDate());
         record.setVolumeCollectedLiters(newVolume);
+        record.setActualVolumeLiters(newVolume);
         record.setOilType(request.getOilType());
         record.setContainerCount(request.getContainerCount());
         record.setContainerType(request.getContainerType());
@@ -303,21 +326,32 @@ public class CollectionRecordService {
 
         // Re-check discrepancy on update
         if (record.getSchedule() != null && record.getSchedule().getEstimatedVolumeLiters() != null) {
-            int estimated = record.getSchedule().getEstimatedVolumeLiters();
-            int actual = newVolume.intValue();
+            BigDecimal estimated = BigDecimal.valueOf(record.getSchedule().getEstimatedVolumeLiters());
+            BigDecimal actual = newVolume;
             int threshold = systemConfigService.getDiscrepancyThresholdPercentage();
-            double diffPercentage = Math.abs((actual - estimated) * 100.0 / estimated);
+            double diffPercentage = actual.subtract(estimated).abs()
+                    .multiply(BigDecimal.valueOf(100))
+                    .divide(estimated, 2, java.math.RoundingMode.HALF_UP)
+                    .doubleValue();
 
             boolean newDiscrepancyFlag = diffPercentage > threshold;
             String newDiscrepancyDetails = newDiscrepancyFlag ?
-                    String.format("Discrepância de volume: estimado %dL, real %dL (%.1f%% de diferença)",
+                    String.format("Discrepância de volume: estimado %sL, real %sL (%.1f%% de diferença)",
                             estimated, actual, diffPercentage) : null;
 
+            boolean discrepancyWasFlagged = Boolean.TRUE.equals(record.getDiscrepancyFlag());
             if (newDiscrepancyFlag != record.getDiscrepancyFlag()) {
                 log.warn("{} Status de discrepância alterado no registro {}: {} -> {}", LOG_PREFIX, id, record.getDiscrepancyFlag(), newDiscrepancyFlag);
             }
             record.setDiscrepancyFlag(newDiscrepancyFlag);
             record.setDiscrepancyReason(newDiscrepancyDetails);
+            if (newDiscrepancyFlag && !discrepancyWasFlagged) {
+                notificationService.notifyDiscrepancy(record.getCollector().getId(), id, newDiscrepancyDetails);
+                if (record.getCollectionPoint().getEstablishment() != null) {
+                    notificationService.notifyDiscrepancy(
+                            record.getCollectionPoint().getEstablishment().getId(), id, newDiscrepancyDetails);
+                }
+            }
         }
 
         CollectionRecord updatedRecord = recordRepository.save(record);
@@ -350,6 +384,9 @@ public class CollectionRecordService {
         if (record.getVerifiedByManager()) {
             log.warn("{} Tentativa de verificar registro já verificado: {}", LOG_PREFIX, id);
             throw new BusinessException("Registro já verificado", "ALREADY_VERIFIED");
+        }
+        if (!Boolean.TRUE.equals(record.getEstablishmentConfirmed())) {
+            throw new BusinessException("A coleta precisa ser confirmada pelo estabelecimento", "ESTABLISHMENT_CONFIRMATION_REQUIRED");
         }
 
         User manager = userRepository.findById(managerId)
@@ -400,10 +437,23 @@ public class CollectionRecordService {
             throw new BusinessException("Coleta já confirmada pelo estabelecimento", "ALREADY_CONFIRMED");
         }
 
-        if (!confirmationCode.equals(record.getConfirmationCode())) {
-            log.warn("{} Código de confirmação inválido para registro {}: fornecido={}, esperado={}",
-                    LOG_PREFIX, id, confirmationCode, record.getConfirmationCode());
+        if (establishmentUser.getRole() != User.UserRole.ADMIN) {
+            if (establishmentUser.getRole() != User.UserRole.ESTABLISHMENT
+                    || record.getCollectionPoint().getEstablishment() == null
+                    || !record.getCollectionPoint().getEstablishment().getId().equals(establishmentUser.getId())) {
+                throw new BusinessException("Você não pode confirmar coletas deste estabelecimento", "UNAUTHORIZED_ACTION");
+            }
+        }
+
+        if (confirmationCode == null || confirmationCode.isBlank()
+                || !confirmationCode.equals(record.getConfirmationCode())) {
+            log.warn("{} Código de confirmação inválido para registro {}", LOG_PREFIX, id);
             throw new BusinessException("Código de confirmação inválido", "INVALID_CONFIRMATION_CODE");
+        }
+
+        CollectionSchedule schedule = record.getSchedule();
+        if (schedule != null && schedule.getStatus() != CollectionSchedule.ScheduleStatus.IN_PROGRESS) {
+            throw new BusinessException("O agendamento não está aguardando confirmação", "INVALID_SCHEDULE_STATUS");
         }
 
         String oldValues = toJson(record);
@@ -413,13 +463,22 @@ public class CollectionRecordService {
         record.setEstablishmentConfirmedBy(establishmentUser);
 
         CollectionRecord confirmedRecord = recordRepository.save(record);
+        if (schedule != null) {
+            schedule.setStatus(CollectionSchedule.ScheduleStatus.COMPLETED);
+            schedule.setCompletedAt(LocalDateTime.now());
+            scheduleRepository.save(schedule);
+            notificationService.notifyScheduleCompleted(record.getCollector().getId(), schedule.getId());
+            if (record.getCollectionPoint().getEstablishment() != null) {
+                notificationService.notifyScheduleCompleted(
+                        record.getCollectionPoint().getEstablishment().getId(), schedule.getId());
+            }
+        }
 
         // Log audit
         auditLogService.logUpdate("COLLECTION_RECORD", confirmedRecord.getId(), establishmentUser,
                 oldValues, toJson(confirmedRecord), ipAddress, userAgent);
 
-        log.info("{} Coleta confirmada pelo estabelecimento: ID={}, código={}, por={}",
-                LOG_PREFIX, id, confirmationCode, establishmentUser.getEmail());
+        log.info("{} Coleta confirmada pelo estabelecimento: ID={}, por={}", LOG_PREFIX, id, establishmentUser.getEmail());
         return CollectionRecordDTO.fromEntity(confirmedRecord);
     }
 
@@ -433,9 +492,9 @@ public class CollectionRecordService {
                     return new ResourceNotFoundException("Collection Record", "id", id);
                 });
 
-        if (record.getVerifiedByManager()) {
-            log.warn("{} Tentativa de excluir registro verificado: {}", LOG_PREFIX, id);
-            throw new BusinessException("Não é possível excluir registro verificado", "RECORD_VERIFIED");
+        if (isCompleted(record)) {
+            log.warn("{} Tentativa de excluir registro concluído: {}", LOG_PREFIX, id);
+            throw new BusinessException("Não é possível excluir uma coleta concluída", "RECORD_COMPLETED");
         }
 
         String oldValues = toJson(record);
@@ -546,7 +605,6 @@ public class CollectionRecordService {
             log.debug("{} Código de confirmação duplicado, gerando novo", LOG_PREFIX);
             return generateConfirmationCode();
         }
-        log.debug("{} Código de confirmação gerado: {}", LOG_PREFIX, sb.toString());
         return sb.toString();
     }
 
@@ -568,16 +626,21 @@ public class CollectionRecordService {
 
     private String toJson(CollectionRecord record) {
         return String.format(
-                "{\"id\":\"%s\",\"volume\":%s,\"oilType\":\"%s\",\"point\":\"%s\",\"collector\":\"%s\",\"verified\":%b,\"confirmationCode\":\"%s\",\"certificateCode\":\"%s\",\"discrepancy\":%b}",
+                "{\"id\":\"%s\",\"volume\":%s,\"oilType\":\"%s\",\"point\":\"%s\",\"collector\":\"%s\",\"verified\":%b,\"establishmentConfirmed\":%b,\"discrepancy\":%b}",
                 record.getId(),
                 record.getVolumeCollectedLiters(),
                 record.getOilType(),
                 record.getCollectionPoint() != null ? record.getCollectionPoint().getName() : "null",
                 record.getCollector() != null ? record.getCollector().getName() : "null",
                 record.getVerifiedByManager(),
-                record.getConfirmationCode(),
-                record.getCertificateCode(),
+                record.getEstablishmentConfirmed(),
                 record.getDiscrepancyFlag()
         );
+    }
+
+    private boolean isCompleted(CollectionRecord record) {
+        return Boolean.TRUE.equals(record.getEstablishmentConfirmed())
+                || (record.getSchedule() != null
+                && record.getSchedule().getStatus() == CollectionSchedule.ScheduleStatus.COMPLETED);
     }
 }

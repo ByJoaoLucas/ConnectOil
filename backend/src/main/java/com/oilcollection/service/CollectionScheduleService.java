@@ -139,14 +139,18 @@ public class CollectionScheduleService {
 
     // US03 - Get schedules for collector (assigned + available PENDING without collector)
     @Transactional(readOnly = true)
-    public List<CollectionScheduleDTO> getSchedulesForCollector(UUID collectorId) {
+    public List<CollectionScheduleDTO> getSchedulesForCollector(
+            UUID collectorId, LocalDate scheduledDate, String city, String state) {
         log.debug("{} Buscando agendamentos para coletor (atribuídos + disponíveis) ID: {}", LOG_PREFIX, collectorId);
         User collector = userRepository.findById(collectorId)
                 .orElseThrow(() -> {
                     log.warn("{} Coletor não encontrado: {}", LOG_PREFIX, collectorId);
                     return new ResourceNotFoundException("Collector", "id", collectorId);
                 });
-        return scheduleRepository.findByCollectorOrAvailable(collector, CollectionSchedule.ScheduleStatus.PENDING)
+        String cityFilter = city == null || city.isBlank() ? null : city.trim();
+        String stateFilter = state == null || state.isBlank() ? null : state.trim();
+        return scheduleRepository.findByCollectorOrAvailable(
+                        collector, CollectionSchedule.ScheduleStatus.PENDING, scheduledDate, cityFilter, stateFilter)
                 .stream().map(CollectionScheduleDTO::fromEntity).toList();
     }
 
@@ -382,7 +386,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO assignSchedule(UUID id, UUID collectorId, User assignedBy, String ipAddress, String userAgent) {
         log.info("{} Atribuindo agendamento ID: {} para coletor ID: {} por usuário: {}", LOG_PREFIX, id, collectorId, assignedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para atribuição: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -475,7 +479,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO acceptSchedule(UUID id, User acceptedBy, String ipAddress, String userAgent) {
         log.info("{} Aceitando agendamento ID: {} por coletor: {}", LOG_PREFIX, id, acceptedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para aceite: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);

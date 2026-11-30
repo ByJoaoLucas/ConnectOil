@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { USER_ROLE_LABELS } from '@/types';
 import { notificationsApi } from '@/lib/api';
 import { Notification } from '@/types';
+import { BrandLogo } from '@/components/BrandLogo';
 import {
   LayoutDashboard,
   MapPin,
@@ -28,7 +29,8 @@ const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Pontos de Coleta', href: '/collection-points', icon: MapPin, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Agendamentos', href: '/schedules', icon: Calendar, roles: ['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'] },
-  { name: 'Registros', href: '/records', icon: Package, roles: ['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'] },
+  { name: 'Registros', href: '/records', icon: Package, roles: ['ADMIN', 'COLLECTOR'] },
+  { name: 'Confirmar coletas', href: '/records/confirmations', icon: Check, roles: ['ESTABLISHMENT'] },
   { name: 'Meu Perfil', href: '/profile', icon: User, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Relatórios', href: '/reports', icon: BarChart3, roles: ['ADMIN'] },
   { name: 'Usuários', href: '/users', icon: Users, roles: ['ADMIN'] },
@@ -150,10 +152,10 @@ export function Layout({ children }: LayoutProps) {
             <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200">
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <MapPin className="w-5 h-5 text-white" />
+                  <BrandLogo className="h-6 w-6 object-contain" />
                 </div>
                 {sidebarOpen && (
-                  <span className="text-xl font-bold text-gray-900 whitespace-nowrap">Óleo Coleta</span>
+                  <span className="text-xl font-bold text-gray-900 whitespace-nowrap">Connect Oil</span>
                 )}
               </div>
               {/* Mobile-only close button inside sidebar */}

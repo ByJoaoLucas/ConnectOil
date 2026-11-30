@@ -40,6 +40,8 @@ public class DashboardStatsDTO {
     private Long activeCollectors;
     private Long totalEstablishments;
     private Long activeEstablishments;
+    private Long totalClients;
+    private Long activeClients;
 
     // Collector specific
     private Double avgQuality;

@@ -117,10 +117,16 @@ describe('API client configuration', () => {
     const { schedulesApi } = require('./api');
 
     schedulesApi.getByDate('2026-11-20');
+    schedulesApi.getMySchedules({ date: '2026-11-20', city: 'João Pessoa', state: 'PB' });
+    schedulesApi.accept('schedule-1');
     schedulesApi.confirm('schedule-1');
     schedulesApi.cancel('schedule-1', 'Conflito');
 
     expect(getSpy).toHaveBeenCalledWith('/schedules/date/2026-11-20');
+    expect(getSpy).toHaveBeenCalledWith('/schedules/collector/me', {
+      params: { date: '2026-11-20', city: 'João Pessoa', state: 'PB' },
+    });
+    expect(putSpy).toHaveBeenCalledWith('/schedules/schedule-1/accept');
     expect(putSpy).toHaveBeenCalledWith('/schedules/schedule-1/confirm');
     expect(putSpy).toHaveBeenCalledWith(
       '/schedules/schedule-1/cancel',
