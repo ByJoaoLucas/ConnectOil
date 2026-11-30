@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usersApi } from '@/lib/api';
 import { User as UserType, UserRole } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
 import {
   Plus,
@@ -53,6 +54,7 @@ export default function UsersPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserType | null>(null);
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuth();
 
   const { data: usersData, isLoading } = useQuery({
     queryKey: ['users'],
@@ -139,6 +141,11 @@ export default function UsersPage() {
   };
 
   const handleDelete = (id: string) => {
+    if (id === currentUser?.id) {
+      toast.error('Não é possível excluir sua própria conta.');
+      return;
+    }
+
     if (confirm('Tem certeza que deseja excluir este usuário?')) {
       deleteMutation.mutate(id);
     }
@@ -290,13 +297,15 @@ export default function UsersPage() {
                                 <UserCheck className="w-5 h-5" />
                               </button>
                             )}
-                            <button
-                              onClick={() => handleDelete(user.id)}
-                              className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50"
-                              title="Excluir"
-                            >
-                              <Trash2 className="w-5 h-5" />
-                            </button>
+                            {user.id !== currentUser?.id && (
+                              <button
+                                onClick={() => handleDelete(user.id)}
+                                className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50"
+                                title="Excluir"
+                              >
+                                <Trash2 className="w-5 h-5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
