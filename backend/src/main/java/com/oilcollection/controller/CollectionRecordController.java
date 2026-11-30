@@ -106,6 +106,14 @@ public class CollectionRecordController {
         return ResponseEntity.ok(recordService.getPendingVerificationByCollector(collectorId));
     }
 
+    @GetMapping("/establishment/pending-confirmation")
+    @PreAuthorize("hasRole('ESTABLISHMENT')")
+    @Operation(summary = "Get collections awaiting confirmation by the current establishment")
+    public ResponseEntity<List<CollectionRecordDTO>> getPendingEstablishmentConfirmations(
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(recordService.getPendingEstablishmentConfirmations(currentUser));
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR')")
     @Operation(summary = "Create new collection record")

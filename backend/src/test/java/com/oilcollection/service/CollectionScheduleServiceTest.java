@@ -613,7 +613,7 @@ class CollectionScheduleServiceTest {
         schedule.setCollector(null);
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
@@ -624,6 +624,54 @@ class CollectionScheduleServiceTest {
         verify(notificationService).notifyScheduleAssigned(collectorUser.getId(), schedule.getId(), collectorUser.getName());
         // Verify notification to establishment
         verify(notificationService).notifyScheduleAssigned(establishmentUser.getId(), schedule.getId(), collectorUser.getName());
+    }
+
+    @Test
+    void getSchedulesForCollector_AppliesDateAndRegionFilters() {
+        LocalDate scheduledDate = LocalDate.now();
+        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
+        when(scheduleRepository.findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                scheduledDate, "João Pessoa", "PB")).thenReturn(List.of());
+
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
+                collectorUser.getId(), scheduledDate, " João Pessoa ", " PB ");
+
+        assertTrue(result.isEmpty());
+        verify(scheduleRepository).findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                scheduledDate, "João Pessoa", "PB");
+    }
+
+    @Test
+    void acceptSchedule_AssignsUnclaimedScheduleUnderWriteLock() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollector(null);
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CollectionScheduleDTO result = scheduleService.acceptSchedule(
+                schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
+
+        assertEquals(collectorUser.getId(), result.getCollectorId());
+        assertEquals(CollectionSchedule.ScheduleStatus.ASSIGNED, result.getStatus());
+        verify(scheduleRepository).findByIdForUpdate(schedule.getId());
+        verify(scheduleRepository).save(schedule);
+    }
+
+    @Test
+    void acceptSchedule_RejectsScheduleClaimedByAnotherCollector() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollector(adminUser);
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.ASSIGNED);
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.acceptSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("INVALID_STATUS_TRANSITION", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
     }
 
     // ===== HELPER METHODS =====

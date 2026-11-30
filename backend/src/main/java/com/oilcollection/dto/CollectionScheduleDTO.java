@@ -21,6 +21,14 @@ public class CollectionScheduleDTO {
 
     private String collectionPointName;
 
+    private String collectionPointAddress;
+
+    private String collectionPointNeighborhood;
+
+    private String collectionPointCity;
+
+    private String collectionPointState;
+
     // US03 - Establishment ownership verification
     private UUID collectionPointEstablishmentId;
 
@@ -77,6 +85,10 @@ public class CollectionScheduleDTO {
         if (schedule.getCollectionPoint() != null) {
             dto.setCollectionPointId(schedule.getCollectionPoint().getId());
             dto.setCollectionPointName(schedule.getCollectionPoint().getName());
+            dto.setCollectionPointAddress(schedule.getCollectionPoint().getAddress());
+            dto.setCollectionPointNeighborhood(schedule.getCollectionPoint().getNeighborhood());
+            dto.setCollectionPointCity(schedule.getCollectionPoint().getCity());
+            dto.setCollectionPointState(schedule.getCollectionPoint().getState());
             // US03 - Establishment ownership
             if (schedule.getCollectionPoint().getEstablishment() != null) {
                 dto.setCollectionPointEstablishmentId(schedule.getCollectionPoint().getEstablishment().getId());

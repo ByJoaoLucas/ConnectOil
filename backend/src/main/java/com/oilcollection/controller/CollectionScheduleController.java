@@ -145,9 +145,13 @@ public class CollectionScheduleController {
     // US03 - Get schedules for collector (assigned + available PENDING without collector)
     @GetMapping("/collector/me")
     @PreAuthorize("hasRole('COLLECTOR')")
-    @Operation(summary = "Get schedules for current collector (assigned + available)")
-    public ResponseEntity<List<CollectionScheduleDTO>> getMySchedules(@AuthenticationPrincipal User currentUser) {
-        return ResponseEntity.ok(scheduleService.getSchedulesForCollector(currentUser.getId()));
+    @Operation(summary = "Get schedules for current collector (assigned + available), filtered by date and region")
+    public ResponseEntity<List<CollectionScheduleDTO>> getMySchedules(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(required = false) LocalDate date,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String state) {
+        return ResponseEntity.ok(scheduleService.getSchedulesForCollector(currentUser.getId(), date, city, state));
     }
 
     // US02 - Establishment endpoints

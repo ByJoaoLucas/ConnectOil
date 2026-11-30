@@ -41,28 +41,29 @@
 ## Fase 3: Dashboard do Coletor e Aceitação (US04, US12)
 ### Backend
 - ✅ Adicionar região/área de cobertura do coletor (entidade CollectorCoverage)
-- 🟡 Criar endpoint para coletas disponíveis com filtros (data, região)
-- 🟡 Implementar aceitação de coleta (operação atômica para evitar condições de corrida)
-- 🔴 Adicionar atualizações em tempo real via WebSocket ou polling
+- ✅ Criar endpoint para coletas disponíveis com filtros (data, região)
+- ✅ Implementar aceitação de coleta (bloqueio pessimista para evitar condições de corrida)
+- ✅ Adicionar atualizações em tempo real via polling
 
 ### Frontend
-- 🟡 Construir Dashboard do Coletor com visualização mapa/lista (parcial - página do coletor existe)
-- ✅ Adicionar filtros: intervalo de datas, região, status
-- 🟡 Implementar "Aceitar Coleta" com confirmação
-- 🔴 Auto-refresh a cada 3 segundos
+- ✅ Completar mapa interativo no Dashboard do Coletor com OpenStreetMap, pontos georreferenciados e alternativa para endereços sem coordenadas
+- ✅ Adicionar filtros: data, região e status
+- ✅ Implementar "Aceitar Coleta" com confirmação
+- ✅ Auto-refresh a cada 3 segundos
+- ✅ Exibir todos os perfis de usuário no dashboard ADMIN, em grupos separados e com paginação
 
 ## Fase 4: Conclusão de Coleta e Registro de Peso (US05)
 ### Backend
 - ✅ Criar CollectionRecord com peso real, código de confirmação
 - ✅ Implementar detecção de discrepância (estimado vs real > limite)
-- ✅ Adicionar confirmação do estabelecimento (código ou assinatura placeholder)
-- 🟡 Tornar registros imutáveis após conclusão
-- 🟡 Disparar notificações para discrepâncias
+- ✅ Adicionar confirmação autenticada do estabelecimento com código
+- ✅ Tornar registros imutáveis após conclusão
+- ✅ Disparar notificações para discrepâncias e confirmações pendentes
 
 ### Frontend
-- 🟡 Construir formulário de Conclusão de Coleta: volume real, entrada de código de confirmação (página existe)
-- 🟡 Exibir aviso de discrepância se > limite
-- 🟡 Exibir coletas concluídas como somente leitura
+- ✅ Construir formulário de registro do volume real e tela de confirmação pelo estabelecimento
+- ✅ Exibir aviso de discrepância conforme limite configurado
+- ✅ Exibir coletas concluídas como somente leitura
 
 ## Fase 5: Venda e Troca de Óleo (US06)
 ### Backend
@@ -106,6 +107,7 @@
 - 🟡 Auditoria de segurança: hash de senha ✅, RBAC ✅, HTTPS 🔴, bloqueio de conta ✅
 - 🟡 Performance: adicionar índices ✅, otimizar queries 🟡, adicionar cache 🔴
 - 🟡 Usabilidade: simplificar linguagem 🟡, adicionar tooltips 🟡, reduzir cliques 🟡
+- ✅ Aplicar identidade visual Connect Oil (nome do sistema e logo SVG amarela com fundo transparente)
 - 🟡 Integridade de dados: logs de auditoria ✅, códigos de verificação 🔴, configuração de backup diário 🔴
 
 ---
@@ -127,25 +129,21 @@
 | Fase | Total | ✅ Concluído | 🟡 Em Andamento | 🔴 Não Iniciado |
 |------|-------|--------------|-----------------|-----------------|
 | Fase 1 | 11 | 6 | 3 | 2 |
-| Fase 2 | 10 | 9 | 0 | 1 |
-| Fase 3 | 8 | 2 | 3 | 3 |
-| Fase 4 | 8 | 3 | 3 | 2 |
-| Fase 5 | 9 | 4 | 4 | 1 |
+| Fase 2 | 10 | 10 | 0 | 0 |
+| Fase 3 | 9 | 9 | 0 | 0 |
+| Fase 4 | 8 | 8 | 0 | 0 |
+| Fase 5 | 9 | 5 | 4 | 0 |
 | Fase 6 | 7 | 1 | 2 | 4 |
-| Fase 7 | 7 | 1 | 3 | 3 |
-| Fase 8 | 4 | 0 | 4 | 0 |
-| **Total** | **64** | **26** | **22** | **16** |
+| Fase 7 | 6 | 1 | 2 | 3 |
+| Fase 8 | 5 | 1 | 4 | 0 |
+| **Total** | **65** | **41** | **15** | **9** |
 
-**Progresso Geral: ~41% concluído, ~34% em andamento, ~25% não iniciado**
+**Progresso Geral: ~63% concluído, ~23% em andamento, ~14% não iniciado**
 
 ---
 
 ## Próximos Passos Prioritários
 
-1. **Finalizar Fase 3** - Dashboard do Coletor completo (alta prioridade para US04)
-2. **Finalizar Fase 4** - Conclusão de Coleta com validação de discrepância
-3. **Implementar Fase 6** - Certificados PDF (requer biblioteca PDF como iText ou Flying Saucer)
-4. **Completar Fase 5** - Lógica de cálculo Venda vs Troca no frontend
-5. **Configurar HTTPS** - Certificados SSL para produção
-6. **Implementar WebSocket** - Para atualizações em tempo real (Fase 3)
-7. **Backup automatizado** - Configurar pg_dump agendado
+1. **Completar Fase 5** - Lógica de cálculo Venda vs Troca e fluxos de troca no frontend
+2. **Implementar Fase 6** - Certificados PDF e verificação por código
+3. **Preparar produção** - Configurar HTTPS e backup automatizado

@@ -187,6 +187,7 @@ export default function RecordDetailPage() {
 
   const activePoints = points.filter((p: CollectionPoint) => p.status === 'ACTIVE');
   const activeCollectors = collectors.filter((c: UserType) => c.isActive);
+  const isCompleted = Boolean(record.establishmentConfirmed || record.scheduleCompleted);
 
   return (
     <div className="space-y-6">
@@ -218,13 +219,15 @@ export default function RecordDetailPage() {
           <div className="card">
             <div className="card-header flex items-center justify-between">
               <h3 className="text-lg font-semibold text-gray-900">Informações da Coleta</h3>
-              <button
-                onClick={() => setIsEditModalOpen(true)}
-                className="btn-outline text-sm"
-              >
-                <Edit className="w-4 h-4 mr-2" />
-                Editar
-              </button>
+              {!isCompleted && (
+                <button
+                  onClick={() => setIsEditModalOpen(true)}
+                  className="btn-outline text-sm"
+                >
+                  <Edit className="w-4 h-4 mr-2" />
+                  Editar
+                </button>
+              )}
             </div>
             <div className="card-body">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -260,6 +263,20 @@ export default function RecordDetailPage() {
                     </span>
                   </div>
                 </div>
+                {record.establishmentConfirmed && (
+                  <div className="md:col-span-2 rounded-lg border border-green-200 bg-green-50 p-4">
+                    <p className="font-medium text-green-800">Coleta confirmada pelo estabelecimento</p>
+                    <p className="text-sm text-green-700">
+                      Volume validado: {(record.actualVolumeLiters ?? record.volumeCollectedLiters).toLocaleString('pt-BR')} L
+                    </p>
+                  </div>
+                )}
+                {record.discrepancyFlag && (
+                  <div className="md:col-span-2 rounded-lg border border-yellow-300 bg-yellow-50 p-4 text-yellow-900">
+                    <p className="font-medium">Coleta sinalizada para revisão</p>
+                    <p className="text-sm">{record.discrepancyDetails}</p>
+                  </div>
+                )}
                 <div>
                   <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo de Óleo</label>
                   <div className="mt-1 flex items-center space-x-2">
@@ -440,14 +457,19 @@ export default function RecordDetailPage() {
                   <p className="text-sm text-green-800">Registro verificado por gerente</p>
                 </div>
               )}
-              <button
-                onClick={handleDelete}
-                disabled={deleteMutation.isPending}
-                className="btn-outline w-full justify-center text-red-600 border-red-300 hover:bg-red-50"
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                {deleteMutation.isPending ? 'Excluindo...' : 'Excluir Registro'}
-              </button>
+              {!isCompleted && (
+                <button
+                  onClick={handleDelete}
+                  disabled={deleteMutation.isPending}
+                  className="btn-outline w-full justify-center text-red-600 border-red-300 hover:bg-red-50"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  {deleteMutation.isPending ? 'Excluindo...' : 'Excluir Registro'}
+                </button>
+              )}
+              {isCompleted && (
+                <p className="text-sm text-gray-500 text-center">Registro somente para leitura após a conclusão.</p>
+              )}
             </div>
           </div>
 

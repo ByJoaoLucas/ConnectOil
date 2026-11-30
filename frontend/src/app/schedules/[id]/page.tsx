@@ -614,7 +614,7 @@ function ScheduleEditForm({
     resolver: zodResolver(scheduleSchema),
     defaultValues: {
       collectionPointId: schedule.collectionPointId,
-      collectorId: schedule.collectorId,
+      collectorId: schedule.collectorId ?? undefined,
       scheduledDate: schedule.scheduledDate,
       // Backend returns HH:mm:ss, slice to HH:mm for time input
       startTime: schedule.startTime ? schedule.startTime.slice(0, 5) : '',
@@ -851,4 +851,3 @@ function buildTimeline(schedule: CollectionSchedule): TimelineEvent[] {
 
   return events;
 }
-

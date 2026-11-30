@@ -36,6 +36,8 @@ public class CollectionRecordDTO {
     @Digits(integer = 8, fraction = 2, message = "Invalid volume format")
     private BigDecimal volumeCollectedLiters;
 
+    private BigDecimal actualVolumeLiters;
+
     @Size(max = 50, message = "Oil type must not exceed 50 characters")
     private String oilType;
 
@@ -94,6 +96,7 @@ public class CollectionRecordDTO {
     private Boolean discrepancyFlag = false;
     private String discrepancyDetails;
     private String certificateCode;
+    private boolean scheduleCompleted;
 
     public static CollectionRecordDTO fromEntity(CollectionRecord record) {
         CollectionRecordDTO dto = new CollectionRecordDTO();
@@ -111,6 +114,7 @@ public class CollectionRecordDTO {
         }
         dto.setCollectionDate(record.getCollectionDate());
         dto.setVolumeCollectedLiters(record.getVolumeCollectedLiters());
+        dto.setActualVolumeLiters(record.getActualVolumeLiters());
         dto.setOilType(record.getOilType());
         dto.setContainerCount(record.getContainerCount());
         dto.setContainerType(record.getContainerType());
@@ -136,6 +140,8 @@ public class CollectionRecordDTO {
         dto.setDiscrepancyFlag(record.getDiscrepancyFlag());
         dto.setDiscrepancyDetails(record.getDiscrepancyReason());
         dto.setCertificateCode(record.getCertificateCode());
+        dto.setScheduleCompleted(record.getSchedule() != null
+                && record.getSchedule().getStatus() == CollectionSchedule.ScheduleStatus.COMPLETED);
         return dto;
     }
 

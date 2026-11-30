@@ -8,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
+import { BrandLogo } from '@/components/BrandLogo';
 import { MapPin, Mail, Lock, User, Phone, Eye, EyeOff, Building2, Truck, Check } from 'lucide-react';
 
 type AccountType = 'ESTABLISHMENT' | 'COLLECTOR';
@@ -340,9 +341,9 @@ export default function RegisterPage() {
       <div className="w-full max-w-2xl">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-primary-600 rounded-2xl mb-4">
-            <MapPin className="w-8 h-8 text-white" />
+            <BrandLogo className="h-10 w-10 object-contain" />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">Sistema de Coleta de Óleo</h1>
+          <h1 className="text-3xl font-bold text-gray-900">Connect Oil</h1>
           <p className="text-gray-500 mt-2">Crie sua conta para começar</p>
         </div>
 

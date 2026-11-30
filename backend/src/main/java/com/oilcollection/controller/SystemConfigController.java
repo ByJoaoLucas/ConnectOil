@@ -90,7 +90,7 @@ public class SystemConfigController {
     }
 
     @GetMapping("/threshold/discrepancy")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR')")
     @Operation(summary = "Get discrepancy threshold percentage")
     public ResponseEntity<Integer> getDiscrepancyThreshold() {
         return ResponseEntity.ok(systemConfigService.getDiscrepancyThresholdPercentage());

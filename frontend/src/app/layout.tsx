@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
+import 'leaflet/dist/leaflet.css';
 import { Providers } from './providers';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
 export const metadata: Metadata = {
-  title: 'Sistema de Coleta de Óleo',
-  description: 'Gestão eficiente de pontos de coleta e agendamentos',
+  title: 'Connect Oil',
+  description: 'Connect Oil — gestão de pontos de coleta e agendamentos',
 };
 
 export default function RootLayout({

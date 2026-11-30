@@ -1,9 +1,11 @@
 'use client';
 
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
-import { dashboardApi, schedulesApi, recordsApi } from '@/lib/api';
-import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
+import { dashboardApi, schedulesApi, recordsApi, usersApi } from '@/lib/api';
+import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, User as UserType, UserRole, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
+import Link from 'next/link';
 import {
   MapPin,
   Calendar,
@@ -14,6 +16,7 @@ import {
   CheckCircle,
   XCircle,
   Users,
+  UserRound,
   Building2,
   Truck,
   Star,
@@ -56,6 +59,123 @@ function StatsCard({ title, value, icon, color, bgColor, trend }: StatsCardProps
         </div>
       </div>
     </div>
+  );
+}
+
+function AdminUsersSection({
+  role,
+  title,
+  totalUsers,
+  activeUsers,
+  icon,
+}: {
+  role: UserRole;
+  title: string;
+  totalUsers: number;
+  activeUsers: number;
+  icon: React.ReactNode;
+}) {
+  const [page, setPage] = useState(0);
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['dashboardUsers', role, page],
+    queryFn: async () => (await usersApi.getByRole(role, { page, size: 10 })).data,
+  });
+
+  const users: UserType[] = data?.content || [];
+  const totalPages = data?.totalPages || 0;
+  const start = data?.totalElements ? page * 10 + 1 : 0;
+  const end = page * 10 + users.length;
+
+  return (
+    <section className="card">
+      <div className="card-header flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="rounded-lg bg-primary-100 p-2 text-primary-700">{icon}</div>
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
+            <p className="text-sm text-gray-500">
+              {totalUsers} usuários · {activeUsers} ativos
+            </p>
+          </div>
+        </div>
+        <Link href="/users" className="text-sm font-medium text-primary-700 hover:text-primary-800">
+          Gerenciar usuários
+        </Link>
+      </div>
+
+      <div className="card-body p-0">
+        {isLoading ? (
+          <div className="space-y-3 p-5" aria-label={`Carregando ${title.toLowerCase()}`}>
+            {[1, 2, 3].map((item) => (
+              <div key={item} className="h-14 animate-pulse rounded-lg bg-gray-100" />
+            ))}
+          </div>
+        ) : isError ? (
+          <div className="p-6 text-center">
+            <p className="text-sm text-red-600">Não foi possível carregar {title.toLowerCase()}.</p>
+            <button onClick={() => refetch()} className="mt-2 text-sm font-medium text-primary-700">
+              Tentar novamente
+            </button>
+          </div>
+        ) : users.length === 0 ? (
+          <p className="p-6 text-center text-sm text-gray-500">Nenhum usuário encontrado.</p>
+        ) : (
+          <>
+            <ul className="divide-y divide-gray-100">
+              {users.map((listedUser) => (
+                <li key={listedUser.id} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-gray-900">{listedUser.name}</p>
+                    <p className="truncate text-sm text-gray-500">{listedUser.email}</p>
+                    {role === 'ESTABLISHMENT' && (
+                      <p className="text-sm text-gray-500">
+                        {[listedUser.establishmentName, listedUser.establishmentCity, listedUser.establishmentState]
+                          .filter(Boolean)
+                          .join(' · ') || 'Dados do estabelecimento não informados'}
+                      </p>
+                    )}
+                    {role === 'COLLECTOR' && listedUser.phoneNumber && (
+                      <p className="text-sm text-gray-500">{listedUser.phoneNumber}</p>
+                    )}
+                  </div>
+                  <span className={`badge ${listedUser.isActive ? 'badge-success' : 'badge-danger'} self-start sm:self-center`}>
+                    {listedUser.isActive ? 'Ativo' : 'Inativo'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3">
+                <p className="text-sm text-gray-500">
+                  {start}–{end} de {data.totalElements}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPage((current) => Math.max(0, current - 1))}
+                    disabled={page === 0}
+                    className="btn-outline px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-label={`Página anterior de ${title.toLowerCase()}`}
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+                    disabled={page >= totalPages - 1}
+                    className="btn-outline px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-label={`Próxima página de ${title.toLowerCase()}`}
+                  >
+                    Próxima
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -698,7 +818,7 @@ export default function DashboardPage() {
           <div>
             <h1 className="page-title">Dashboard</h1>
             <p className="page-subtitle">
-              {user?.role === 'ADMIN' ? 'Visão geral do sistema de coleta de óleo' :
+              {user?.role === 'ADMIN' ? 'Visão geral do Connect Oil' :
                user?.role === 'ESTABLISHMENT' ? 'Estatísticas do seu estabelecimento' :
                'Seu painel de coletas e agendamentos'}
             </p>
@@ -715,6 +835,38 @@ export default function DashboardPage() {
           {user?.role === 'ESTABLISHMENT' && <EstablishmentStatsGrid stats={stats} />}
           {user?.role === 'COLLECTOR' && <CollectorStatsGrid stats={stats} />}
         </>
+      )}
+
+      {user?.role === 'ADMIN' && stats && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Usuários do sistema</h2>
+            <p className="text-sm text-gray-500">Consulte os perfis separados por tipo de usuário.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            <AdminUsersSection
+              role="COLLECTOR"
+              title="Coletores"
+              totalUsers={stats.totalCollectors}
+              activeUsers={stats.activeCollectors}
+              icon={<Truck className="h-5 w-5" />}
+            />
+            <AdminUsersSection
+              role="ESTABLISHMENT"
+              title="Estabelecimentos"
+              totalUsers={stats.totalEstablishments}
+              activeUsers={stats.activeEstablishments}
+              icon={<Building2 className="h-5 w-5" />}
+            />
+            <AdminUsersSection
+              role="CLIENT"
+              title="Clientes"
+              totalUsers={stats.totalClients}
+              activeUsers={stats.activeClients}
+              icon={<UserRound className="h-5 w-5" />}
+            />
+          </div>
+        </section>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

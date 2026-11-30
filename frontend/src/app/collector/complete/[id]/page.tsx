@@ -3,8 +3,8 @@
 import { useCallback, useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { schedulesApi, recordsApi, collectionPointsApi, usersApi } from '@/lib/api';
-import { CollectionSchedule, CollectionRecord, CollectionPoint, User, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS } from '@/types';
+import { schedulesApi, recordsApi, collectionPointsApi, systemConfigApi } from '@/lib/api';
+import { CollectionSchedule, CollectionRecord, CollectionPoint, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
 import {
@@ -51,8 +51,6 @@ interface CompletionFormData {
   notes?: string;
   gpsLatitude?: number;
   gpsLongitude?: number;
-  confirmationCode?: string;
-  establishmentConfirmed: boolean;
 }
 
 const completionSchema = z.object({
@@ -68,8 +66,6 @@ const completionSchema = z.object({
   notes: z.string().max(1000).optional(),
   gpsLatitude: z.number().min(-90).max(90).optional(),
   gpsLongitude: z.number().min(-180).max(180).optional(),
-  confirmationCode: z.string().optional(),
-  establishmentConfirmed: z.boolean().default(false),
 });
 
 const OIL_TYPES = [
@@ -88,6 +84,7 @@ export default function CollectionCompletePage() {
 
   const [showDiscrepancyWarning, setShowDiscrepancyWarning] = useState(false);
   const [discrepancyDetails, setDiscrepancyDetails] = useState('');
+  const [pendingConfirmation, setPendingConfirmation] = useState<{ code: string } | null>(null);
 
   const { data: scheduleData, isLoading: scheduleLoading, error: scheduleError } = useQuery({
     queryKey: ['schedule', id],
@@ -104,12 +101,12 @@ export default function CollectionCompletePage() {
   const schedule = scheduleData?.data;
   const point = pointData?.data;
 
-  // Generate confirmation code
-  const generateConfirmationCode = () => {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `CC-${timestamp}-${random}`;
-  };
+  const { data: discrepancyThresholdData } = useQuery({
+    queryKey: ['discrepancyThreshold'],
+    queryFn: () => systemConfigApi.getDiscrepancyThreshold(),
+    enabled: user?.role === 'COLLECTOR',
+  });
+  const discrepancyThreshold = discrepancyThresholdData?.data ?? 20;
 
   const createMutation = useMutation({
     mutationFn: (data: CompletionFormData) => recordsApi.create(data),
@@ -118,8 +115,12 @@ export default function CollectionCompletePage() {
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
       queryClient.invalidateQueries({ queryKey: ['schedule', id] });
       queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
-      toast.success('Coleta registrada com sucesso!');
-      router.push(`/schedules/${id}`);
+      if (!response.data?.confirmationCode) {
+        toast.error('Registro salvo, mas o código de confirmação não foi retornado. Contate o suporte antes de encerrar.');
+        return;
+      }
+      setPendingConfirmation({ code: response.data.confirmationCode });
+      toast.success('Coleta registrada e enviada para confirmação do estabelecimento.');
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || 'Erro ao registrar coleta');
@@ -131,15 +132,18 @@ export default function CollectionCompletePage() {
     if (!schedule || !schedule.estimatedVolumeLiters) return;
     const estimated = schedule.estimatedVolumeLiters;
     const diffPercent = Math.abs((actualVolume - estimated) / estimated) * 100;
-    if (diffPercent > 20) {
+    if (diffPercent > discrepancyThreshold) {
       setShowDiscrepancyWarning(true);
       setDiscrepancyDetails(
         `Atenção: O volume coletado (${actualVolume.toLocaleString('pt-BR')} L) difere em ${diffPercent.toFixed(1)}% ` +
         `do volume estimado (${estimated.toLocaleString('pt-BR')} L). ` +
         `Isso pode indicar um problema na medição ou no registro.`
       );
+    } else {
+      setShowDiscrepancyWarning(false);
+      setDiscrepancyDetails('');
     }
-  }, [schedule]);
+  }, [discrepancyThreshold, schedule]);
 
   const {
     register,
@@ -162,8 +166,6 @@ export default function CollectionCompletePage() {
       notes: '',
       gpsLatitude: point?.latitude,
       gpsLongitude: point?.longitude,
-      confirmationCode: generateConfirmationCode(),
-      establishmentConfirmed: false,
     },
   });
 
@@ -202,13 +204,6 @@ export default function CollectionCompletePage() {
       notes: data.notes,
       gpsLatitude: data.gpsLatitude,
       gpsLongitude: data.gpsLongitude,
-      // US05, US14 - Confirmation and certificate fields
-      confirmationCode: data.confirmationCode,
-      establishmentConfirmed: data.establishmentConfirmed,
-      establishmentConfirmedAt: data.establishmentConfirmed ? new Date().toISOString() : undefined,
-      establishmentConfirmedById: data.establishmentConfirmed ? user?.id : undefined,
-      discrepancyFlag: showDiscrepancyWarning,
-      discrepancyDetails: showDiscrepancyWarning ? discrepancyDetails : undefined,
     };
 
     createMutation.mutate(recordData);
@@ -242,7 +237,29 @@ export default function CollectionCompletePage() {
     );
   }
 
-  if (schedule.status !== 'IN_PROGRESS' && schedule.status !== 'CONFIRMED') {
+  if (pendingConfirmation) {
+    return (
+      <div className="card max-w-2xl mx-auto">
+        <div className="card-body text-center py-10 space-y-4">
+          <CheckCircle className="w-14 h-14 mx-auto text-green-600" />
+          <h1 className="text-2xl font-semibold">Coleta registrada</h1>
+          <p className="text-gray-600">
+            Mostre este código ao responsável do estabelecimento. A coleta só será concluída após ele confirmar o volume na conta do estabelecimento.
+          </p>
+          <p className="inline-block rounded-lg bg-gray-100 px-6 py-3 font-mono text-2xl font-bold tracking-widest">
+            {pendingConfirmation.code}
+          </p>
+          <div>
+            <button onClick={() => router.push('/collector')} className="btn-primary">
+              Voltar ao painel do coletor
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (schedule.status !== 'IN_PROGRESS') {
     return (
       <div className="card">
         <div className="card-body text-center py-12">
@@ -250,7 +267,7 @@ export default function CollectionCompletePage() {
           <h3 className="text-lg font-semibold text-gray-900">Agendamento não pode ser finalizado</h3>
           <p className="text-gray-500 mt-2">
             Este agendamento está com status <strong>{SCHEDULE_STATUS_LABELS[schedule.status as keyof typeof SCHEDULE_STATUS_LABELS]}</strong>.
-            Apenas agendamentos &quot;Confirmado&quot; ou &quot;Em Andamento&quot; podem ser finalizados.
+            A coleta só pode ser registrada depois que o coletor chegar ao ponto.
           </p>
           <button onClick={() => router.push(`/schedules/${id}`)} className="btn-primary mt-4 inline-flex">
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -354,14 +371,18 @@ export default function CollectionCompletePage() {
                         <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden mt-2">
                           <div
                             className={`h-full rounded-full transition-all ${
-                              discrepancyPercent > 20 ? 'bg-red-500' : discrepancyPercent > 10 ? 'bg-yellow-500' : 'bg-green-500'
+                              discrepancyPercent > discrepancyThreshold ? 'bg-red-500' : discrepancyPercent > discrepancyThreshold / 2 ? 'bg-yellow-500' : 'bg-green-500'
                             }`}
                             style={{ width: `${Math.min((volume / schedule.estimatedVolumeLiters) * 100, 100)}%` }}
                           />
                         </div>
                         <p className="text-xs text-gray-500 mt-1 text-right">
                           {((volume / schedule.estimatedVolumeLiters) * 100).toFixed(1)}% do estimado
-                          {discrepancyPercent > 20 && <span className="text-red-600 ml-2">{'⚠ Discrepância > 20%'}</span>}
+                          {discrepancyPercent > discrepancyThreshold && (
+                            <span className="text-red-600 ml-2">
+                              {'⚠ Diferença acima do limite de '}{discrepancyThreshold}%
+                            </span>
+                          )}
                         </p>
                       </div>
                     )}
@@ -494,56 +515,19 @@ export default function CollectionCompletePage() {
               </div>
             </div>
 
-            {/* Confirmation Code & Establishment Signature */}
+            {/* Establishment confirmation */}
             <div className="card border-blue-200">
               <div className="card-header bg-blue-50 border-blue-200">
                 <h3 className="text-lg font-semibold text-gray-900 flex items-center space-x-2">
                   <CheckCircle className="w-5 h-5 text-blue-600" />
-                  <span>Confirmação e Certificado</span>
+                  <span>Confirmação do Estabelecimento</span>
                 </h3>
               </div>
               <div className="card-body space-y-4">
-                <div>
-                  <label className="label">Código de Confirmação</label>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      {...register('confirmationCode')}
-                      className="input font-mono text-lg tracking-wider bg-gray-50"
-                      readOnly
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setValue('confirmationCode', generateConfirmationCode())}
-                      className="btn-outline text-sm"
-                    >
-                      Gerar Novo
-                    </button>
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Este código será usado para gerar o certificado de coleta e para o estabelecimento confirmar a entrega.
-                  </p>
-                </div>
-
-                <div className="flex items-center space-x-3 p-4 bg-gray-50 rounded-lg">
-                  <input
-                    type="checkbox"
-                    {...register('establishmentConfirmed')}
-                    id="establishmentConfirmed"
-                    className="w-5 h-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-                  />
-                  <label htmlFor="establishmentConfirmed" className="text-sm font-medium text-gray-900 cursor-pointer">
-                    Estabelecimento confirmou a entrega do óleo
-                  </label>
-                </div>
-
-                {watch('establishmentConfirmed') && (
-                  <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
-                    <p className="text-sm text-green-800 flex items-center space-x-2">
-                      <CheckCircle className="w-4 h-4" />
-                      <span>Confirmação registrada. O certificado será gerado com o código: <strong>{watch('confirmationCode')}</strong></span>
-                    </p>
-                  </div>
-                )}
+                <p className="text-sm text-gray-600">
+                  Após registrar o volume, o sistema gerará um código. Informe-o ao estabelecimento para que confirme a coleta na própria conta.
+                  O agendamento só será concluído depois dessa confirmação.
+                </p>
               </div>
             </div>
 

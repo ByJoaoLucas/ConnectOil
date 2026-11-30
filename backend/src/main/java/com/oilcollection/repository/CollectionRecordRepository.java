@@ -36,6 +36,11 @@ public interface CollectionRecordRepository extends JpaRepository<CollectionReco
 
     List<CollectionRecord> findBySchedule(CollectionSchedule schedule);
 
+    boolean existsBySchedule(CollectionSchedule schedule);
+
+    List<CollectionRecord> findByCollectionPoint_EstablishmentAndEstablishmentConfirmedFalseOrderByCollectionDateDesc(
+            User establishment);
+
     List<CollectionRecord> findByCollectionDateBetween(LocalDateTime start, LocalDateTime end);
 
     Page<CollectionRecord> findByCollectionDateBetween(LocalDateTime start, LocalDateTime end, Pageable pageable);

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import { schedulesApi, collectionPointsApi, usersApi } from '@/lib/api';
 import { CollectionSchedule, CollectionPoint } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
@@ -30,11 +31,20 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
 
+const CollectorMapView = dynamic(() => import('./CollectorMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[450px] items-center justify-center bg-gray-50 text-sm text-gray-500">
+      Carregando mapa...
+    </div>
+  ),
+});
+
 interface CollectorDashboardProps {
   autoRefreshInterval?: number;
 }
 
-const COLLECTOR_DASHBOARD_REFRESH_INTERVAL = 30000; // 30 seconds
+const COLLECTOR_DASHBOARD_REFRESH_INTERVAL = 3000;
 
 export default function CollectorDashboardPage() {
   const { user } = useAuth();
@@ -43,19 +53,20 @@ export default function CollectorDashboardPage() {
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [statusFilter, setStatusFilter] = useState<ScheduleStatus | 'ALL'>('ALL');
   const [dateFilter, setDateFilter] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
+  const [cityFilter, setCityFilter] = useState('');
+  const [stateFilter, setStateFilter] = useState('');
   const [selectedPoint, setSelectedPoint] = useState<CollectionPoint | null>(null);
   const [showPointDetail, setShowPointDetail] = useState(false);
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number } | null>(null);
 
   // Fetch schedules for current collector
   const { data: schedulesData, isLoading: schedulesLoading, refetch: refetchSchedules } = useQuery({
-    queryKey: ['collectorSchedules', user?.id, statusFilter, dateFilter],
-    queryFn: () => {
-      if (statusFilter === 'ALL') {
-        return schedulesApi.getByCollectorAndDateRange(user?.id || '', dateFilter, dateFilter);
-      }
-      return schedulesApi.getByCollectorAndStatus(user?.id || '', statusFilter);
-    },
+    queryKey: ['collectorSchedules', user?.id, dateFilter, cityFilter, stateFilter],
+    queryFn: () => schedulesApi.getMySchedules({
+      date: dateFilter,
+      city: cityFilter.trim() || undefined,
+      state: stateFilter.trim() || undefined,
+    }),
     enabled: !!user?.id && user.role === 'COLLECTOR',
     refetchInterval: COLLECTOR_DASHBOARD_REFRESH_INTERVAL,
   });
@@ -67,7 +78,8 @@ export default function CollectorDashboardPage() {
     enabled: !!user?.id && user.role === 'COLLECTOR',
   });
 
-  const schedules: CollectionSchedule[] = schedulesData?.data || [];
+  const schedules: CollectionSchedule[] = (schedulesData?.data || [])
+    .filter((schedule: CollectionSchedule) => statusFilter === 'ALL' || schedule.status === statusFilter);
   const points: CollectionPoint[] = pointsData?.data || [];
 
   // Filter points by status if needed
@@ -79,7 +91,7 @@ export default function CollectorDashboardPage() {
   // Group schedules by status
   const schedulesByStatus = {
     PENDING: schedules.filter(s => s.status === 'PENDING'),
-    CONFIRMED: schedules.filter(s => s.status === 'CONFIRMED'),
+    CONFIRMED: schedules.filter(s => s.status === 'CONFIRMED' || s.status === 'ASSIGNED'),
     IN_PROGRESS: schedules.filter(s => s.status === 'IN_PROGRESS'),
     COMPLETED: schedules.filter(s => s.status === 'COMPLETED'),
     CANCELLED: schedules.filter(s => s.status === 'CANCELLED'),
@@ -97,6 +109,17 @@ export default function CollectorDashboardPage() {
     },
   });
 
+  const acceptMutation = useMutation({
+    mutationFn: (id: string) => schedulesApi.accept(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      toast.success('Coleta aceita!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao aceitar coleta');
+    },
+  });
+
   const startMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.start(id),
     onSuccess: () => {
@@ -105,6 +128,17 @@ export default function CollectorDashboardPage() {
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || 'Erro ao iniciar');
+    },
+  });
+
+  const arriveMutation = useMutation({
+    mutationFn: (id: string) => schedulesApi.arrive(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      toast.success('Chegada registrada. Informe o volume coletado.');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao registrar chegada');
     },
   });
 
@@ -132,9 +166,21 @@ export default function CollectorDashboardPage() {
     }
   };
 
+  const handleAccept = (id: string) => {
+    if (confirm('Aceitar esta coleta?')) {
+      acceptMutation.mutate(id);
+    }
+  };
+
   const handleStart = (id: string) => {
     if (confirm('Iniciar esta coleta?')) {
       startMutation.mutate(id);
+    }
+  };
+
+  const handleArrive = (id: string) => {
+    if (confirm('Confirmar que você chegou ao ponto de coleta?')) {
+      arriveMutation.mutate(id);
     }
   };
 
@@ -186,7 +232,7 @@ export default function CollectorDashboardPage() {
           <h1 className="page-title">Painel do Coletor</h1>
           <p className="page-subtitle">Gerencie suas coletas do dia - {format(new Date(dateFilter), 'EEEE, dd/MM/yyyy', { locale: ptBR })}</p>
         </div>
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
             <input
@@ -196,6 +242,23 @@ export default function CollectorDashboardPage() {
               className="input pl-10 w-48"
             />
           </div>
+          <input
+            type="text"
+            value={cityFilter}
+            onChange={(event) => setCityFilter(event.target.value)}
+            placeholder="Cidade"
+            aria-label="Filtrar por cidade"
+            className="input w-40"
+          />
+          <input
+            type="text"
+            value={stateFilter}
+            onChange={(event) => setStateFilter(event.target.value)}
+            placeholder="UF"
+            aria-label="Filtrar por estado"
+            maxLength={2}
+            className="input w-20"
+          />
           <button onClick={handleRefresh} disabled={schedulesLoading} className="btn-outline">
             <RefreshCw className={`w-4 h-4 mr-2 ${schedulesLoading ? 'animate-spin' : ''}`} />
             Atualizar
@@ -227,6 +290,8 @@ export default function CollectorDashboardPage() {
                 <option value="ALL">Todos os status</option>
                 <option value="PENDING">Pendente</option>
                 <option value="CONFIRMED">Confirmado</option>
+                <option value="ASSIGNED">Atribuído</option>
+                <option value="EN_ROUTE">A caminho</option>
                 <option value="IN_PROGRESS">Em Andamento</option>
                 <option value="COMPLETED">Concluído</option>
                 <option value="CANCELLED">Cancelado</option>
@@ -261,11 +326,15 @@ export default function CollectorDashboardPage() {
               points={points}
               getPointForSchedule={getPointForSchedule}
               onConfirm={handleConfirm}
+              onAccept={handleAccept}
               onStart={handleStart}
+              onArrive={handleArrive}
               onComplete={handleComplete}
               onCancel={handleCancel}
               isConfirming={confirmMutation.isPending}
+              isAccepting={acceptMutation.isPending}
               isStarting={startMutation.isPending}
+              isArriving={arriveMutation.isPending}
               isCancelling={cancelMutation.isPending}
             />
           ) : (
@@ -273,9 +342,14 @@ export default function CollectorDashboardPage() {
               points={points}
               schedules={schedules}
               selectedPoint={selectedPoint}
-              onSelectPoint={setSelectedPoint}
+              onSelectPoint={(point) => {
+                setSelectedPoint(point);
+                setShowPointDetail(Boolean(point));
+                setMapCenter(point?.latitude != null && point.longitude != null
+                  ? { lat: point.latitude, lng: point.longitude }
+                  : null);
+              }}
               mapCenter={mapCenter}
-              onMapCenterChange={setMapCenter}
             />
           )}
         </div>
@@ -301,29 +375,37 @@ function ScheduleListView({
   points,
   getPointForSchedule,
   onConfirm,
+  onAccept,
   onStart,
+  onArrive,
   onComplete,
   onCancel,
   isConfirming,
+  isAccepting,
   isStarting,
+  isArriving,
   isCancelling,
 }: {
   schedules: CollectionSchedule[];
   points: CollectionPoint[];
   getPointForSchedule: (schedule: CollectionSchedule) => CollectionPoint | undefined;
   onConfirm: (id: string) => void;
+  onAccept: (id: string) => void;
   onStart: (id: string) => void;
+  onArrive: (id: string) => void;
   onComplete: (id: string) => void;
   onCancel: (id: string) => void;
   isConfirming: boolean;
+  isAccepting: boolean;
   isStarting: boolean;
+  isArriving: boolean;
   isCancelling: boolean;
 }) {
   if (schedules.length === 0) {
     return (
       <div className="text-center py-12">
         <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-        <p className="text-lg text-gray-500">Nenhum agendamento para hoje</p>
+        <p className="text-lg text-gray-500">Nenhum agendamento para os filtros selecionados</p>
         <p className="text-sm text-gray-400">Aproveite o dia livre!</p>
       </div>
     );
@@ -346,22 +428,25 @@ function ScheduleListView({
           {schedules.map((schedule) => {
             const point = getPointForSchedule(schedule);
             const isActionLoading =
-              (schedule.status === 'PENDING' && isConfirming) ||
-              (schedule.status === 'CONFIRMED' && isStarting) ||
-              (['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(schedule.status) && isCancelling);
+              (schedule.status === 'PENDING' && (schedule.collectorId ? isConfirming : isAccepting)) ||
+              (['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && isStarting) ||
+              (schedule.status === 'EN_ROUTE' && isArriving) ||
+              (['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && isCancelling);
 
             return (
               <tr key={schedule.id} className={schedule.status === 'IN_PROGRESS' ? 'bg-yellow-50' : schedule.status === 'COMPLETED' ? 'bg-green-50' : ''}>
                 <td>
                   <div>
                     <p className="font-medium text-gray-900">{schedule.collectionPointName}</p>
-                    {point && (
-                      <p className="text-xs text-gray-500">{point.address}, {point.neighborhood}, {point.city}/{point.state}</p>
-                    )}
+                    <p className="text-xs text-gray-500">
+                      {point
+                        ? `${point.address}, ${point.neighborhood}, ${point.city}/${point.state}`
+                        : `${schedule.collectionPointAddress || ''}, ${schedule.collectionPointNeighborhood || ''}, ${schedule.collectionPointCity || ''}/${schedule.collectionPointState || ''}`}
+                    </p>
                   </div>
                 </td>
                 <td className="text-sm text-gray-600 hidden sm:table-cell">
-                  {point?.address}
+                  {point?.address || schedule.collectionPointAddress}
                 </td>
                 <td>
                   <div className="flex items-center space-x-1">
@@ -383,15 +468,17 @@ function ScheduleListView({
                   <div className="flex items-center justify-end space-x-2">
                     {schedule.status === 'PENDING' && (
                       <button
-                        onClick={() => onConfirm(schedule.id)}
+                        onClick={() => schedule.collectorId
+                          ? onConfirm(schedule.id)
+                          : onAccept(schedule.id)}
                         disabled={isActionLoading}
                         className="btn-primary text-sm px-3 py-1.5"
                       >
                         <CheckCircle className="w-3.5 h-3.5 mr-1" />
-                        Confirmar
+                        {schedule.collectorId ? 'Confirmar' : 'Aceitar coleta'}
                       </button>
                     )}
-                    {schedule.status === 'CONFIRMED' && (
+                    {['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && (
                       <button
                         onClick={() => onStart(schedule.id)}
                         disabled={isActionLoading}
@@ -401,7 +488,17 @@ function ScheduleListView({
                         Iniciar
                       </button>
                     )}
-                    {(schedule.status === 'CONFIRMED' || schedule.status === 'IN_PROGRESS') && (
+                    {schedule.status === 'EN_ROUTE' && (
+                      <button
+                        onClick={() => onArrive(schedule.id)}
+                        disabled={isActionLoading}
+                        className="btn-primary text-sm px-3 py-1.5"
+                      >
+                        <MapPin className="w-3.5 h-3.5 mr-1" />
+                        Cheguei
+                      </button>
+                    )}
+                    {schedule.status === 'IN_PROGRESS' && (
                       <button
                         onClick={() => onComplete(schedule.id)}
                         disabled={isActionLoading}
@@ -411,7 +508,7 @@ function ScheduleListView({
                         Concluir
                       </button>
                     )}
-                    {['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(schedule.status) && (
+                    {['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && (
                       <button
                         onClick={() => onCancel(schedule.id)}
                         disabled={isActionLoading}
@@ -450,54 +547,85 @@ function MapView({
   selectedPoint,
   onSelectPoint,
   mapCenter,
-  onMapCenterChange,
 }: {
   points: CollectionPoint[];
   schedules: CollectionSchedule[];
   selectedPoint: CollectionPoint | null;
   onSelectPoint: (point: CollectionPoint | null) => void;
   mapCenter: { lat: number; lng: number } | null;
-  onMapCenterChange: (center: { lat: number; lng: number } | null) => void;
 }) {
-  // Calculate center from points with schedules today
-  const pointsWithSchedules = points.filter(p =>
-    schedules.some(s => s.collectionPointId === p.id)
+  const pointsWithSchedules = points.filter((point) =>
+    schedules.some((schedule) => schedule.collectionPointId === point.id),
+  );
+  const pointsWithCoordinates = pointsWithSchedules.filter(
+    (point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude),
   );
 
-  const defaultCenter = pointsWithSchedules.length > 0
-    ? { lat: pointsWithSchedules[0].latitude!, lng: pointsWithSchedules[0].longitude! }
-    : { lat: -23.5505, lng: -46.6333 }; // São Paulo default
-
-  const center = mapCenter || defaultCenter;
-
   return (
-    <div className="relative h-96">
-      <div className="absolute inset-0 bg-gray-100 flex items-center justify-center">
-        <div className="text-center text-gray-500">
-          <MapPin className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-          <p className="text-lg">Visualização do Mapa</p>
-          <p className="text-sm">Integração com Google Maps/Leaflet a ser implementada</p>
-          <div className="mt-4 grid grid-cols-2 gap-2 max-w-md mx-auto">
-            {pointsWithSchedules.slice(0, 6).map((point) => (
-              <button
-                key={point.id}
-                onClick={() => onSelectPoint(point)}
-                className={`p-3 rounded-lg text-left border-2 transition-colors ${
-                  selectedPoint?.id === point.id
-                    ? 'border-primary-500 bg-primary-50'
-                    : 'border-gray-200 hover:border-primary-300'
-                }`}
-              >
-                <p className="font-medium text-sm text-gray-900">{point.name}</p>
-                <p className="text-xs text-gray-500">{point.city}/{point.state}</p>
-                <p className="text-xs text-gray-400 mt-1">
-                  {schedules.filter(s => s.collectionPointId === point.id).length} agendamento(s)
-                </p>
-              </button>
-            ))}
-          </div>
-        </div>
+    <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="overflow-hidden rounded-lg border border-gray-200">
+        <CollectorMapView
+          points={pointsWithCoordinates}
+          selectedPointId={selectedPoint?.id}
+          center={mapCenter}
+          onSelectPoint={onSelectPoint}
+        />
       </div>
+      <aside className="max-h-[450px] overflow-y-auto rounded-lg border border-gray-200 bg-white">
+        <div className="border-b border-gray-100 px-4 py-3">
+          <h3 className="font-semibold text-gray-900">Pontos com agendamento</h3>
+          <p className="text-sm text-gray-500">
+            {pointsWithSchedules.length} ponto(s) · {pointsWithCoordinates.length} no mapa
+          </p>
+        </div>
+        {pointsWithSchedules.length === 0 ? (
+          <p className="p-4 text-sm text-gray-500">Nenhum ponto com agendamento nos filtros selecionados.</p>
+        ) : (
+          <ul className="divide-y divide-gray-100">
+            {pointsWithSchedules.map((point) => {
+              const pointSchedules = schedules.filter((schedule) => schedule.collectionPointId === point.id);
+              const hasCoordinates = Number.isFinite(point.latitude) && Number.isFinite(point.longitude);
+              const address = [point.address, point.neighborhood, `${point.city}/${point.state}`]
+                .filter(Boolean)
+                .join(', ');
+              return (
+                <li key={point.id} className="p-4">
+                  <button
+                    type="button"
+                    onClick={() => onSelectPoint(point)}
+                    disabled={!hasCoordinates}
+                    className="w-full text-left disabled:cursor-default"
+                  >
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="font-medium text-gray-900">{point.name}</span>
+                      <span className="shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700">
+                        {pointSchedules.length} coleta(s)
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-sm text-gray-500">{address}</span>
+                    {!hasCoordinates && (
+                      <span className="mt-1 block text-xs text-amber-700">Coordenadas não cadastradas</span>
+                    )}
+                  </button>
+                  {!hasCoordinates && (
+                    <a
+                      className="mt-2 inline-flex text-sm font-medium text-primary-700 hover:text-primary-800"
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Abrir endereço no Google Maps
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="border-t border-gray-100 px-4 py-3 text-xs text-gray-400">
+          O mapa utiliza OpenStreetMap e requer conexão com a internet.
+        </p>
+      </aside>
     </div>
   );
 }

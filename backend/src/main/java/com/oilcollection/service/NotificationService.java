@@ -169,6 +169,13 @@ public class NotificationService {
                 Notification.Type.SCHEDULE_CANCELLED.name(), "COLLECTION_SCHEDULE", scheduleId, "IN_APP");
     }
 
+    public void notifyCollectionPendingConfirmation(UUID userId, UUID recordId) {
+        log.debug("{} Notificando confirmação de coleta pendente para usuário: {}, Registro: {}", LOG_PREFIX, userId, recordId);
+        send(userId, "Confirmação de coleta pendente",
+                "Uma coleta aguarda sua confirmação. Confira o volume e informe o código recebido do coletor.",
+                Notification.Type.COLLECTION_PENDING_CONFIRMATION.name(), "COLLECTION_RECORD", recordId, "IN_APP");
+    }
+
     public void notifyAlmostFull(UUID userId, UUID pointId, String pointName) {
         log.debug("{} Notificando ponto quase cheio para usuário: {}, Ponto: {}, Nome: {}", LOG_PREFIX, userId, pointId, pointName);
         send(userId, "Armazenamento Quase Cheio",
