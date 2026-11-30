@@ -172,7 +172,7 @@ public class CollectionScheduleController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR', 'ESTABLISHMENT')")
+    @PreAuthorize("hasAnyRole('COLLECTOR', 'ESTABLISHMENT')")
     @Operation(summary = "Create new schedule")
     public ResponseEntity<CollectionScheduleDTO> createSchedule(
             @Valid @RequestBody CollectionScheduleDTO request,

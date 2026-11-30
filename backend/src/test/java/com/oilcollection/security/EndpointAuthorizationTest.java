@@ -145,6 +145,43 @@ class EndpointAuthorizationTest {
     }
 
     @Test
+    @WithMockUser(roles = "ADMIN")
+    void adminCannotCreateSchedule() throws Exception {
+        String body = """
+                {
+                  "collectionPointId": "%s",
+                  "scheduledDate": "2025-12-31",
+                  "startTime": "10:00:00",
+                  "estimatedVolumeLiters": 100,
+                  "saleType": "SALE"
+                }
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(post("/api/schedules")
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void adminCannotCreateCollectionRecord() throws Exception {
+        String body = """
+                {
+                  "collectionPointId": "%s",
+                  "collectorId": "%s",
+                  "collectionDate": "2025-12-31T10:00:00",
+                  "volumeCollectedLiters": 100
+                }
+                """.formatted(UUID.randomUUID(), UUID.randomUUID());
+
+        mockMvc.perform(post("/api/records")
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     @WithMockUser(roles = "ESTABLISHMENT")
     void establishmentCanCancelScheduleWithTwoHours() throws Exception {
         String body = "reason=Emergência";

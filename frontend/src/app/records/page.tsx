@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { useAuth } from '@/contexts/AuthContext';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -69,7 +70,36 @@ const recordSchema = z.object({
   gpsLongitude: z.number().min(-180).max(180).optional(),
 });
 
+// StatsCard component (copied from dashboard/page.tsx)
+function StatsCard({ title, value, icon, color, bgColor, extra }: {
+  title: string;
+  value: string | number;
+  icon: React.ReactNode;
+  color: string;
+  bgColor: string;
+  extra?: React.ReactNode;
+}) {
+  return (
+    <div className="card">
+      <div className="card-body">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-sm font-medium text-gray-500">{title}</p>
+            <p className="text-3xl font-bold text-gray-900 mt-1">{value}</p>
+            {extra}
+          </div>
+          <div className={`p-3 rounded-xl ${bgColor}`}>
+            <div className={`${color}`}>{icon}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function RecordsPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [search, setSearch] = useState('');
   const [pointFilter, setPointFilter] = useState('');
   const [collectorFilter, setCollectorFilter] = useState('');
@@ -78,6 +108,10 @@ export default function RecordsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<CollectionRecord | null>(null);
   const queryClient = useQueryClient();
+
+  // Month/Year filter for monthly card (ADMIN only)
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1); // 1-12
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
 
   const { data: recordsData, isLoading: recordsLoading } = useQuery({
     queryKey: ['records'],
@@ -109,6 +143,13 @@ export default function RecordsPage() {
     const matchesDateTo = !dateToFilter || record.collectionDate <= dateToFilter + 'T23:59:59';
     return matchesSearch && matchesPoint && matchesCollector && matchesDateFrom && matchesDateTo;
   });
+
+  // Admin stats calculations (using all records, not filtered)
+  const totalRecords = records.length;
+  const monthlyRecords = records.filter((record: CollectionRecord) => {
+    const recordDate = new Date(record.collectionDate);
+    return recordDate.getMonth() + 1 === selectedMonth && recordDate.getFullYear() === selectedYear;
+  }).length;
 
   const createMutation = useMutation({
     mutationFn: (data: RecordFormData) => recordsApi.create(data),
@@ -200,11 +241,59 @@ export default function RecordsPage() {
           <h1 className="page-title">Registros de Coleta</h1>
           <p className="page-subtitle">Gerencie os registros de coleta de óleo</p>
         </div>
-        <button onClick={openCreateModal} className="btn-primary">
-          <Plus className="w-4 h-4 mr-2" />
-          Novo Registro
-        </button>
+        {!isAdmin && (
+          <button onClick={openCreateModal} className="btn-primary">
+            <Plus className="w-4 h-4 mr-2" />
+            Novo Registro
+          </button>
+        )}
       </div>
+
+      {/* Admin Stats Cards */}
+      {isAdmin && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <StatsCard
+            title="Total de coletas"
+            value={totalRecords}
+            icon={<Package className="w-6 h-6" />}
+            color="text-indigo-600"
+            bgColor="bg-indigo-100"
+          />
+          <StatsCard
+            title="Coletas no mês"
+            value={monthlyRecords}
+            icon={<Calendar className="w-6 h-6" />}
+            color="text-blue-600"
+            bgColor="bg-blue-100"
+            extra={
+              <div className="flex items-center gap-2 mt-2">
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  className="input input-sm w-auto"
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+                    <option key={month} value={month}>
+                      {month.toString().padStart(2, '0')}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="input input-sm w-auto"
+                >
+                  {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            }
+          />
+        </div>
+      )}
 
       <div className="card">
         <div className="card-body">

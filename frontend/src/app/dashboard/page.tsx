@@ -1,11 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
-import { dashboardApi, schedulesApi, recordsApi, usersApi } from '@/lib/api';
-import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, User as UserType, UserRole, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
-import Link from 'next/link';
+import { dashboardApi, schedulesApi, recordsApi } from '@/lib/api';
+import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
 import {
   MapPin,
   Calendar,
@@ -16,7 +14,6 @@ import {
   CheckCircle,
   XCircle,
   Users,
-  UserRound,
   Building2,
   Truck,
   Star,
@@ -41,9 +38,10 @@ interface StatsCardProps {
   color: string;
   bgColor: string;
   trend?: string;
+  secondary?: string;
 }
 
-function StatsCard({ title, value, icon, color, bgColor, trend }: StatsCardProps) {
+function StatsCard({ title, value, icon, color, bgColor, trend, secondary }: StatsCardProps) {
   return (
     <div className="card">
       <div className="card-body">
@@ -52,6 +50,7 @@ function StatsCard({ title, value, icon, color, bgColor, trend }: StatsCardProps
             <p className="text-sm font-medium text-gray-500">{title}</p>
             <p className="text-3xl font-bold text-gray-900 mt-1">{value}</p>
             {trend && <p className="text-sm text-green-600 mt-1">{trend}</p>}
+            {secondary && <p className="text-sm text-gray-500 mt-1">{secondary}</p>}
           </div>
           <div className={`p-3 rounded-xl ${bgColor}`}>
             <div className={`${color}`}>{icon}</div>
@@ -59,123 +58,6 @@ function StatsCard({ title, value, icon, color, bgColor, trend }: StatsCardProps
         </div>
       </div>
     </div>
-  );
-}
-
-function AdminUsersSection({
-  role,
-  title,
-  totalUsers,
-  activeUsers,
-  icon,
-}: {
-  role: UserRole;
-  title: string;
-  totalUsers: number;
-  activeUsers: number;
-  icon: React.ReactNode;
-}) {
-  const [page, setPage] = useState(0);
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['dashboardUsers', role, page],
-    queryFn: async () => (await usersApi.getByRole(role, { page, size: 10 })).data,
-  });
-
-  const users: UserType[] = data?.content || [];
-  const totalPages = data?.totalPages || 0;
-  const start = data?.totalElements ? page * 10 + 1 : 0;
-  const end = page * 10 + users.length;
-
-  return (
-    <section className="card">
-      <div className="card-header flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="rounded-lg bg-primary-100 p-2 text-primary-700">{icon}</div>
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
-            <p className="text-sm text-gray-500">
-              {totalUsers} usuários · {activeUsers} ativos
-            </p>
-          </div>
-        </div>
-        <Link href="/users" className="text-sm font-medium text-primary-700 hover:text-primary-800">
-          Gerenciar usuários
-        </Link>
-      </div>
-
-      <div className="card-body p-0">
-        {isLoading ? (
-          <div className="space-y-3 p-5" aria-label={`Carregando ${title.toLowerCase()}`}>
-            {[1, 2, 3].map((item) => (
-              <div key={item} className="h-14 animate-pulse rounded-lg bg-gray-100" />
-            ))}
-          </div>
-        ) : isError ? (
-          <div className="p-6 text-center">
-            <p className="text-sm text-red-600">Não foi possível carregar {title.toLowerCase()}.</p>
-            <button onClick={() => refetch()} className="mt-2 text-sm font-medium text-primary-700">
-              Tentar novamente
-            </button>
-          </div>
-        ) : users.length === 0 ? (
-          <p className="p-6 text-center text-sm text-gray-500">Nenhum usuário encontrado.</p>
-        ) : (
-          <>
-            <ul className="divide-y divide-gray-100">
-              {users.map((listedUser) => (
-                <li key={listedUser.id} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-gray-900">{listedUser.name}</p>
-                    <p className="truncate text-sm text-gray-500">{listedUser.email}</p>
-                    {role === 'ESTABLISHMENT' && (
-                      <p className="text-sm text-gray-500">
-                        {[listedUser.establishmentName, listedUser.establishmentCity, listedUser.establishmentState]
-                          .filter(Boolean)
-                          .join(' · ') || 'Dados do estabelecimento não informados'}
-                      </p>
-                    )}
-                    {role === 'COLLECTOR' && listedUser.phoneNumber && (
-                      <p className="text-sm text-gray-500">{listedUser.phoneNumber}</p>
-                    )}
-                  </div>
-                  <span className={`badge ${listedUser.isActive ? 'badge-success' : 'badge-danger'} self-start sm:self-center`}>
-                    {listedUser.isActive ? 'Ativo' : 'Inativo'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3">
-                <p className="text-sm text-gray-500">
-                  {start}–{end} de {data.totalElements}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPage((current) => Math.max(0, current - 1))}
-                    disabled={page === 0}
-                    className="btn-outline px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                    aria-label={`Página anterior de ${title.toLowerCase()}`}
-                  >
-                    Anterior
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-                    disabled={page >= totalPages - 1}
-                    className="btn-outline px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                    aria-label={`Próxima página de ${title.toLowerCase()}`}
-                  >
-                    Próxima
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -386,111 +268,48 @@ function AdminStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
     <div className="space-y-4">
       <h2 className="text-lg font-semibold text-gray-900">Visão Geral do Sistema</h2>
 
+      {/* 4 Main cards with secondary text */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatsCard
-          title="Total de Pontos"
+          title="Pontos"
           value={stats.totalPoints}
+          secondary={`Ativos: ${stats.activePoints} | Cheios: ${stats.fullPoints}`}
           icon={<MapPin className="w-6 h-6" />}
           color="text-primary-600"
           bgColor="bg-primary-100"
         />
         <StatsCard
-          title="Pontos Ativos"
-          value={stats.activePoints}
-          icon={<CheckCircle className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatsCard
-          title="Pontos Cheios"
-          value={stats.fullPoints}
-          icon={<AlertCircle className="w-6 h-6" />}
-          color="text-red-600"
-          bgColor="bg-red-100"
-        />
-        <StatsCard
-          title="Pendentes Aprovação"
-          value={stats.pendingApprovalPoints}
-          icon={<Clock className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Total Coletores"
+          title="Coletores"
           value={stats.totalCollectors}
+          secondary={`Ativos: ${stats.activeCollectors}`}
           icon={<Users className="w-6 h-6" />}
           color="text-indigo-600"
           bgColor="bg-indigo-100"
         />
         <StatsCard
-          title="Coletores Ativos"
-          value={stats.activeCollectors}
-          icon={<Truck className="w-6 h-6" />}
-          color="text-teal-600"
-          bgColor="bg-teal-100"
-        />
-        <StatsCard
-          title="Total Estabelecimentos"
+          title="Estabelecimentos"
           value={stats.totalEstablishments}
+          secondary={`Ativos: ${stats.activeEstablishments}`}
           icon={<Building2 className="w-6 h-6" />}
           color="text-purple-600"
           bgColor="bg-purple-100"
         />
         <StatsCard
-          title="Estabelecimentos Ativos"
-          value={stats.activeEstablishments}
-          icon={<Target className="w-6 h-6" />}
-          color="text-pink-600"
-          bgColor="bg-pink-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Agendamentos Hoje"
-          value={stats.todaySchedules}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-        <StatsCard
-          title="Agendamentos Pendentes"
-          value={stats.pendingSchedules}
-          icon={<Clock className="w-6 h-6" />}
-          color="text-yellow-600"
-          bgColor="bg-yellow-100"
-        />
-        <StatsCard
-          title="Volume Total Coletado"
+          title="Volume"
           value={`${(stats.totalVolume || 0).toLocaleString('pt-BR')} L`}
+          secondary={`Este mês: ${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
           icon={<Package className="w-6 h-6" />}
-          color="text-purple-600"
-          bgColor="bg-purple-100"
-        />
-        <StatsCard
-          title="Volume Este Mês"
-          value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
-          icon={<TrendingUp className="w-6 h-6" />}
           color="text-green-600"
           bgColor="bg-green-100"
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Queue cards - keep exactly as they were */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <StatsCard
-          title="Total de Coletas"
-          value={stats.totalRecords}
-          icon={<Package className="w-6 h-6" />}
-          color="text-indigo-600"
-          bgColor="bg-indigo-100"
-        />
-        <StatsCard
-          title="Coletas Este Mês"
-          value={stats.monthRecords}
-          icon={<Calendar className="w-6 h-6" />}
+          title="Pendentes Aprovação"
+          value={stats.pendingApprovalPoints}
+          icon={<Clock className="w-6 h-6" />}
           color="text-blue-600"
           bgColor="bg-blue-100"
         />
@@ -500,13 +319,6 @@ function AdminStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
           icon={<XCircle className="w-6 h-6" />}
           color="text-orange-600"
           bgColor="bg-orange-100"
-        />
-        <StatsCard
-          title="Atrasados"
-          value={stats.overdueSchedules}
-          icon={<AlertCircle className="w-6 h-6" />}
-          color="text-red-600"
-          bgColor="bg-red-100"
         />
       </div>
     </div>
@@ -818,7 +630,7 @@ export default function DashboardPage() {
           <div>
             <h1 className="page-title">Dashboard</h1>
             <p className="page-subtitle">
-              {user?.role === 'ADMIN' ? 'Visão geral do Connect Oil' :
+              {user?.role === 'ADMIN' ? 'Visão geral do sistema de coleta de óleo' :
                user?.role === 'ESTABLISHMENT' ? 'Estatísticas do seu estabelecimento' :
                'Seu painel de coletas e agendamentos'}
             </p>
@@ -837,42 +649,12 @@ export default function DashboardPage() {
         </>
       )}
 
-      {user?.role === 'ADMIN' && stats && (
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900">Usuários do sistema</h2>
-            <p className="text-sm text-gray-500">Consulte os perfis separados por tipo de usuário.</p>
-          </div>
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <AdminUsersSection
-              role="COLLECTOR"
-              title="Coletores"
-              totalUsers={stats.totalCollectors}
-              activeUsers={stats.activeCollectors}
-              icon={<Truck className="h-5 w-5" />}
-            />
-            <AdminUsersSection
-              role="ESTABLISHMENT"
-              title="Estabelecimentos"
-              totalUsers={stats.totalEstablishments}
-              activeUsers={stats.activeEstablishments}
-              icon={<Building2 className="h-5 w-5" />}
-            />
-            <AdminUsersSection
-              role="CLIENT"
-              title="Clientes"
-              totalUsers={stats.totalClients}
-              activeUsers={stats.activeClients}
-              icon={<UserRound className="h-5 w-5" />}
-            />
-          </div>
-        </section>
+      {user?.role !== 'ADMIN' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} />
+          <RecentRecords records={userRecords} userRole={user?.role || ''} />
+        </div>
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} />
-        <RecentRecords records={userRecords} userRole={user?.role || ''} />
-      </div>
     </div>
   );
 }
