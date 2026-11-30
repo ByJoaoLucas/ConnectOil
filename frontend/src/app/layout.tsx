@@ -9,6 +9,9 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 export const metadata: Metadata = {
   title: 'Connect Oil',
   description: 'Connect Oil — gestão de pontos de coleta e agendamentos',
+  icons: {
+    icon: '/logo-connect-oil.png',
+  },
 };
 
 export default function RootLayout({
