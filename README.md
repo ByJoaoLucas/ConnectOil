@@ -1,4 +1,4 @@
-###### ![Connect Oil  LOGO.png](documentacao/utils/Connect%20Oil%20%20LOGO.png)
+###### ![Connect Oil  LOGO.png](Connect%20Oil%20%20LOGO.png)
 
 ### Link Da Plataforma: https://connectoil.onrender.com/login
 
