@@ -62,6 +62,7 @@ const pointSchema = z.object({
 export default function CollectionPointsPage() {
   const { user } = useAuth();
   const isEstablishment = user?.role === 'ESTABLISHMENT';
+  const isAdmin = user?.role === 'ADMIN';
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<PointStatus | 'ALL'>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -143,6 +144,7 @@ export default function CollectionPointsPage() {
   };
 
   const openCreateModal = () => {
+    if (isAdmin) return;
     setEditingPoint(null);
     setIsModalOpen(true);
   };
@@ -156,10 +158,12 @@ export default function CollectionPointsPage() {
             {isEstablishment ? 'Gerencie seus pontos de coleta de óleo' : 'Gerencie os pontos de coleta de óleo'}
           </p>
         </div>
-        <button onClick={openCreateModal} className="btn-primary">
-          <Plus className="w-4 h-4 mr-2" />
-          Novo Ponto
-        </button>
+        {!isAdmin && (
+          <button onClick={openCreateModal} className="btn-primary">
+            <Plus className="w-4 h-4 mr-2" />
+            Novo Ponto
+          </button>
+        )}
       </div>
 
       <div className="card">
@@ -321,7 +325,7 @@ export default function CollectionPointsPage() {
         </div>
       </div>
 
-      {isModalOpen && (
+      {isModalOpen && !isAdmin && (
         <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">

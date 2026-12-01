@@ -162,6 +162,16 @@ describe('SchedulesPage', () => {
       expect(screen.getByText('Nenhum agendamento encontrado')).toBeInTheDocument();
     });
 
+    it('shows only one "Atribuída" status option', () => {
+      render(<SchedulesPage />);
+
+      const assignedOptions = screen.getAllByRole('option').filter(
+        (option) => option.textContent === 'Atribuída'
+      );
+
+      expect(assignedOptions).toHaveLength(1);
+    });
+
     it('opens the create schedule modal', () => {
       render(<SchedulesPage />);
 

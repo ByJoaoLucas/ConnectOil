@@ -98,6 +98,14 @@ const mockCollectorUser = {
   isActive: true,
 };
 
+const mockAdminUser = {
+  id: 'user-3',
+  name: 'Admin Teste',
+  email: 'admin@test.com',
+  role: 'ADMIN',
+  isActive: true,
+};
+
 describe('CollectionPointsPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -142,6 +150,19 @@ describe('CollectionPointsPage', () => {
       render(<CollectionPointsPage />);
 
       expect(screen.getByTitle('Excluir')).toBeInTheDocument();
+    });
+  });
+
+  describe('for ADMIN role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({ user: mockAdminUser });
+    });
+
+    it('does not show or open the create point modal', () => {
+      render(<CollectionPointsPage />);
+
+      expect(screen.queryByText('Novo Ponto')).not.toBeInTheDocument();
+      expect(screen.queryByText('Novo Ponto de Coleta')).not.toBeInTheDocument();
     });
   });
 
