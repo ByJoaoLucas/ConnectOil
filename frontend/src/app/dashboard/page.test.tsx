@@ -193,7 +193,7 @@ describe('DashboardPage', () => {
       useAuth.mockReturnValue({ user: mockAdminUser });
     });
 
-    it('shows admin summary cards (4 main + 2 queue)', () => {
+    it('shows the 4 main admin cards without approval or verification queues', () => {
       render(<DashboardPage />);
 
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
@@ -201,8 +201,8 @@ describe('DashboardPage', () => {
       expect(screen.getByText('Coletores')).toBeInTheDocument();
       expect(screen.getByText('Estabelecimentos')).toBeInTheDocument();
       expect(screen.getByText('Volume')).toBeInTheDocument();
-      expect(screen.getByText('Pendentes Aprovação')).toBeInTheDocument();
-      expect(screen.getByText('Pendentes Verificação')).toBeInTheDocument();
+      expect(screen.queryByText('Pendentes Aprovação')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pendentes Verificação')).not.toBeInTheDocument();
     });
 
     it('does NOT render recent schedules and collection records for admin', () => {

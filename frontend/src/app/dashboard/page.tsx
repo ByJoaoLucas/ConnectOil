@@ -303,24 +303,6 @@ function AdminStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
           bgColor="bg-green-100"
         />
       </div>
-
-      {/* Queue cards - keep exactly as they were */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <StatsCard
-          title="Pendentes Aprovação"
-          value={stats.pendingApprovalPoints}
-          icon={<Clock className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-        <StatsCard
-          title="Pendentes Verificação"
-          value={stats.pendingVerification}
-          icon={<XCircle className="w-6 h-6" />}
-          color="text-orange-600"
-          bgColor="bg-orange-100"
-        />
-      </div>
     </div>
   );
 }
