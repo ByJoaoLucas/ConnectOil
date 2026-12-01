@@ -123,6 +123,16 @@ describe('RecordsPage', () => {
       expect(screen.queryByText('Novo Registro')).not.toBeInTheDocument();
     });
 
+    it('filters records up to the selected date', () => {
+      render(<RecordsPage />);
+
+      fireEvent.change(screen.getByPlaceholderText('Data'), {
+        target: { value: '2026-11-19' },
+      });
+
+      expect(screen.getByText('Nenhum registro encontrado')).toBeInTheDocument();
+    });
+
     it('still shows records table for ADMIN', () => {
       render(<RecordsPage />);
 

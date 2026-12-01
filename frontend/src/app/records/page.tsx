@@ -103,8 +103,7 @@ export default function RecordsPage() {
   const [search, setSearch] = useState('');
   const [pointFilter, setPointFilter] = useState('');
   const [collectorFilter, setCollectorFilter] = useState('');
-  const [dateFromFilter, setDateFromFilter] = useState('');
-  const [dateToFilter, setDateToFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<CollectionRecord | null>(null);
   const queryClient = useQueryClient();
@@ -139,9 +138,8 @@ export default function RecordsPage() {
       record.notes?.toLowerCase().includes(search.toLowerCase());
     const matchesPoint = !pointFilter || record.collectionPointId === pointFilter;
     const matchesCollector = !collectorFilter || record.collectorId === collectorFilter;
-    const matchesDateFrom = !dateFromFilter || record.collectionDate >= dateFromFilter;
-    const matchesDateTo = !dateToFilter || record.collectionDate <= dateToFilter + 'T23:59:59';
-    return matchesSearch && matchesPoint && matchesCollector && matchesDateFrom && matchesDateTo;
+    const matchesDate = !dateFilter || record.collectionDate <= dateFilter + 'T23:59:59';
+    return matchesSearch && matchesPoint && matchesCollector && matchesDate;
   });
 
   // Admin stats calculations (using all records, not filtered)
@@ -342,20 +340,10 @@ export default function RecordsPage() {
               <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
                 type="date"
-                value={dateFromFilter}
-                onChange={(e) => setDateFromFilter(e.target.value)}
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
                 className="input pl-10"
-                placeholder="Data inicial"
-              />
-            </div>
-            <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <input
-                type="date"
-                value={dateToFilter}
-                onChange={(e) => setDateToFilter(e.target.value)}
-                className="input pl-10"
-                placeholder="Data final"
+                placeholder="Data"
               />
             </div>
           </div>

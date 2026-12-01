@@ -182,7 +182,10 @@ export default function SchedulesPage() {
       schedule.collectionPointName?.toLowerCase().includes(search.toLowerCase()) ||
       schedule.collectorName?.toLowerCase().includes(search.toLowerCase()) ||
       schedule.notes?.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || schedule.status === statusFilter;
+    const matchesStatus = statusFilter === 'ALL' ||
+      (statusFilter === 'ASSIGNED'
+        ? schedule.status === 'ASSIGNED' || schedule.status === 'CONFIRMED'
+        : schedule.status === statusFilter);
     const matchesDate = !dateFilter || schedule.scheduledDate === dateFilter;
     return matchesSearch && matchesStatus && matchesDate;
   });
@@ -413,11 +416,15 @@ export default function SchedulesPage() {
                 className="input pl-10 pr-10 appearance-none"
               >
                 <option value="ALL">Todos os status</option>
-                {Object.entries(SCHEDULE_STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
+                {Object.entries(SCHEDULE_STATUS_LABELS)
+                  .filter(([value, label]) =>
+                    label !== 'Atribuída' || value === 'ASSIGNED'
+                  )
+                  .map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
               </select>
             </div>
             <div className="relative">
