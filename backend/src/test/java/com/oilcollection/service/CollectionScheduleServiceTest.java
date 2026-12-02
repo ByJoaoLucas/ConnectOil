@@ -261,8 +261,10 @@ class CollectionScheduleServiceTest {
      */
     @Test
     void createSchedule_WithTodayButPastTime_ThrowsException() {
-        createRequest.setScheduledDate(LocalDate.now());
-        createRequest.setStartTime(LocalTime.now().minusHours(1)); // Horário já passou
+        ZoneId saoPauloZone = ZoneId.of("America/Sao_Paulo");
+        LocalDateTime nowSaoPaulo = LocalDateTime.now(saoPauloZone);
+        createRequest.setScheduledDate(nowSaoPaulo.toLocalDate());
+        createRequest.setStartTime(nowSaoPaulo.minusHours(1).toLocalTime()); // Horário já passou (1h atrás)
         when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
 
         BusinessException exception = assertThrows(BusinessException.class,
@@ -1065,10 +1067,14 @@ class CollectionScheduleServiceTest {
      */
     @Test
     void cancelSchedule_Establishment_WithCustomCancellationHours() {
+        ZoneId saoPauloZone = ZoneId.of("America/Sao_Paulo");
+        LocalDateTime nowSaoPaulo = LocalDateTime.now(saoPauloZone);
+
         CollectionSchedule schedule = createScheduleEntity();
         schedule.setCollectionPoint(establishmentPoint);
-        schedule.setScheduledDate(LocalDate.now());
-        schedule.setStartTime(LocalTime.now().plusHours(3)); // 3 horas no futuro
+        schedule.setScheduledDate(nowSaoPaulo.toLocalDate());
+        schedule.setStartTime(nowSaoPaulo.plusHours(3).toLocalTime()); // 3 horas no futuro
+        schedule.setCollector(collectorUser); // Coletor atribuído
 
         when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
         when(systemConfigService.getCancellationHoursBefore()).thenReturn(4); // Configurado 4 horas
