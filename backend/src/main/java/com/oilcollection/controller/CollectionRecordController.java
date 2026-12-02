@@ -187,6 +187,27 @@ public class CollectionRecordController {
         return ResponseEntity.ok(recordService.generateCertificate(id));
     }
 
+    // US07 - Establishment history endpoints
+    @GetMapping("/establishment/history")
+    @PreAuthorize("hasRole('ESTABLISHMENT')")
+    @Operation(summary = "Get establishment's collection history with date range filter")
+    public ResponseEntity<List<CollectionRecordDTO>> getEstablishmentHistory(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam LocalDateTime start,
+            @RequestParam LocalDateTime end) {
+        return ResponseEntity.ok(recordService.getRecordsByEstablishmentAndDateRange(currentUser.getId(), start, end));
+    }
+
+    @GetMapping("/establishment/history/total-volume")
+    @PreAuthorize("hasRole('ESTABLISHMENT')")
+    @Operation(summary = "Get establishment's total collected volume in period")
+    public ResponseEntity<BigDecimal> getEstablishmentTotalVolume(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam LocalDateTime start,
+            @RequestParam LocalDateTime end) {
+        return ResponseEntity.ok(recordService.getTotalVolumeByEstablishmentAndPeriod(currentUser.getId(), start, end));
+    }
+
     // Reports
     @GetMapping("/reports/volume/collector/{collectorId}")
     @PreAuthorize("hasRole('ADMIN')")

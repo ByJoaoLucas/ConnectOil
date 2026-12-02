@@ -4,9 +4,11 @@ import com.oilcollection.dto.CollectionScheduleDTO;
 import com.oilcollection.exception.BusinessException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.CollectionPoint;
+import com.oilcollection.model.CollectionRecord;
 import com.oilcollection.model.CollectionSchedule;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.CollectionPointRepository;
+import com.oilcollection.repository.CollectionRecordRepository;
 import com.oilcollection.repository.CollectionScheduleRepository;
 import com.oilcollection.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -32,6 +35,7 @@ public class CollectionScheduleService {
     private final CollectionScheduleRepository scheduleRepository;
     private final CollectionPointRepository pointRepository;
     private final UserRepository userRepository;
+    private final CollectionRecordRepository recordRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final SystemConfigService systemConfigService;
@@ -256,6 +260,12 @@ public class CollectionScheduleService {
         if (scheduledDateTime.isBefore(nowSaoPaulo)) {
             log.warn("{} Tentativa de criar agendamento no passado: {} (agora: {})", LOG_PREFIX, scheduledDateTime, nowSaoPaulo);
             throw new BusinessException("Não é possível criar um agendamento para uma data ou horário no passado.", "SCHEDULE_IN_PAST");
+        }
+
+        // US02 - Validar volume estimado (deve ser positivo)
+        if (request.getEstimatedVolumeLiters() == null || request.getEstimatedVolumeLiters() <= 0) {
+            log.warn("{} Tentativa de criar agendamento com volume inválido: {}", LOG_PREFIX, request.getEstimatedVolumeLiters());
+            throw new BusinessException("Volume estimado deve ser maior que zero", "INVALID_VOLUME");
         }
 
         // Validate sale type and price
@@ -605,6 +615,12 @@ public class CollectionScheduleService {
         if (schedule.getStatus() != CollectionSchedule.ScheduleStatus.IN_PROGRESS) {
             log.warn("{} Tentativa de concluir agendamento com status inválido: {} (status: {})", LOG_PREFIX, id, schedule.getStatus());
             throw new BusinessException("Agendamento deve estar em andamento para concluir", "INVALID_STATUS_TRANSITION");
+        }
+
+        // US05 - Obrigatoriedade do registro da pesagem antes de concluir
+        if (!recordRepository.existsBySchedule(schedule)) {
+            log.warn("{} Tentativa de concluir agendamento sem registro de pesagem: {}", LOG_PREFIX, id);
+            throw new BusinessException("É necessário registrar a pesagem antes de concluir a coleta", "RECORD_REQUIRED");
         }
 
         String oldValues = toJson(schedule);
