@@ -70,6 +70,12 @@ class CollectionRecordServiceTest {
                 .build();
     }
 
+    /**
+     * US05 - Coletor registra volume real
+     * Dado: Coletor autenticado em agendamento IN_PROGRESS
+     * Quando: Registrar volume real da coleta
+     * Então: Sistema armazena o volume real, gera código de confirmação e notifica estabelecimento
+     */
     @Test
     void createRecord_StoresActualVolumeAndLeavesSchedulePendingConfirmation() {
         CollectionRecordDTO request = new CollectionRecordDTO();
@@ -103,6 +109,12 @@ class CollectionRecordServiceTest {
         verify(notificationService).notifyDiscrepancy(establishment.getId(), result.getId(), result.getDiscrepancyDetails());
     }
 
+    /**
+     * US05 - Impede coletor de registrar coleta de outro coletor
+     * Dado: Coletor autenticado em agendamento de outro coletor
+     * Quando: Tentar registrar volume real
+     * Então: Sistema lança UNAUTHORIZED_ACTION
+     */
     @Test
     void createRecord_CollectorCannotRegisterAnotherCollectorsSchedule() {
         User anotherCollector = user(User.UserRole.COLLECTOR, "another@test.com");
@@ -120,6 +132,12 @@ class CollectionRecordServiceTest {
         verify(recordRepository, never()).save(any());
     }
 
+    /**
+     * US05 - Impede segundo registro para mesmo agendamento
+     * Dado: Agendamento já possui registro de coleta
+     * Quando: Coletor tentar criar outro registro
+     * Então: Sistema lança RECORD_ALREADY_EXISTS
+     */
     @Test
     void createRecord_RejectsSecondRecordForSchedule() {
         CollectionRecordDTO request = new CollectionRecordDTO();
@@ -138,6 +156,12 @@ class CollectionRecordServiceTest {
         verify(recordRepository, never()).save(any());
     }
 
+    /**
+     * US05 - Apenas estabelecimento dono pode confirmar
+     * Dado: Registro com código de confirmação de outro estabelecimento
+     * Quando: Estabelecimento diferente tentar confirmar
+     * Então: Sistema lança UNAUTHORIZED_ACTION
+     */
     @Test
     void confirmCollection_OnlyOwningEstablishmentCanConfirm() {
         CollectionRecord record = recordWithConfirmationCode();
@@ -152,6 +176,12 @@ class CollectionRecordServiceTest {
         verify(recordRepository, never()).save(any());
     }
 
+    /**
+     * US05 - Rejeita código de confirmação inválido
+     * Dado: Registro com código de confirmação válido
+     * Quando: Estabelecimento informar código incorreto
+     * Então: Sistema lança INVALID_CONFIRMATION_CODE
+     */
     @Test
     void confirmCollection_RejectsInvalidCode() {
         CollectionRecord record = recordWithConfirmationCode();
@@ -165,6 +195,12 @@ class CollectionRecordServiceTest {
         verify(recordRepository, never()).save(any());
     }
 
+    /**
+     * US05 - Confirmação válida completa agendamento
+     * Dado: Registro aguardando confirmação com código correto
+     * Quando: Estabelecimento confirmar com código válido
+     * Então: Sistema marca como confirmado, completa agendamento e notifica coletor
+     */
     @Test
     void confirmCollection_CompletesScheduleAfterValidConfirmation() {
         CollectionRecord record = recordWithConfirmationCode();
@@ -182,6 +218,12 @@ class CollectionRecordServiceTest {
         verify(notificationService).notifyScheduleCompleted(collector.getId(), schedule.getId());
     }
 
+    /**
+     * US05 - Impede alteração/exclusão de coleta confirmada
+     * Dado: Registro já confirmado pelo estabelecimento
+     * Quando: Tentar atualizar ou excluir o registro
+     * Então: Sistema lança RECORD_COMPLETED
+     */
     @Test
     void updateAndDelete_RejectCompletedCollection() {
         CollectionRecord record = recordWithConfirmationCode();

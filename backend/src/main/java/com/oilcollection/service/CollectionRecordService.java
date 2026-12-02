@@ -577,6 +577,41 @@ public class CollectionRecordService {
         return recordRepository.getOilTypeVolumeReport(start, end);
     }
 
+    // US07 - Get records for establishment with date range filter
+    @Transactional(readOnly = true)
+    public List<CollectionRecordDTO> getRecordsByEstablishmentAndDateRange(
+            UUID establishmentId, LocalDateTime start, LocalDateTime end) {
+        log.debug("{} Buscando registros por estabelecimento ID: {} entre {} e {}", LOG_PREFIX, establishmentId, start, end);
+        User establishment = userRepository.findById(establishmentId)
+                .orElseThrow(() -> {
+                    log.warn("{} Estabelecimento não encontrado: {}", LOG_PREFIX, establishmentId);
+                    return new ResourceNotFoundException("Establishment", "id", establishmentId);
+                });
+        if (establishment.getRole() != User.UserRole.ESTABLISHMENT) {
+            log.warn("{} Usuário não é estabelecimento: {} (role: {})", LOG_PREFIX, establishmentId, establishment.getRole());
+            throw new BusinessException("Usuário deve ter o papel de ESTABELECIMENTO", "INVALID_ESTABLISHMENT_ROLE");
+        }
+        return recordRepository.findByEstablishmentAndDateRange(establishment, start, end)
+                .stream().map(CollectionRecordDTO::fromEntity).toList();
+    }
+
+    // US07 - Get total volume for establishment in period
+    @Transactional(readOnly = true)
+    public BigDecimal getTotalVolumeByEstablishmentAndPeriod(
+            UUID establishmentId, LocalDateTime start, LocalDateTime end) {
+        log.debug("{} Buscando volume total por estabelecimento ID: {} entre {} e {}", LOG_PREFIX, establishmentId, start, end);
+        User establishment = userRepository.findById(establishmentId)
+                .orElseThrow(() -> {
+                    log.warn("{} Estabelecimento não encontrado: {}", LOG_PREFIX, establishmentId);
+                    return new ResourceNotFoundException("Establishment", "id", establishmentId);
+                });
+        if (establishment.getRole() != User.UserRole.ESTABLISHMENT) {
+            log.warn("{} Usuário não é estabelecimento: {} (role: {})", LOG_PREFIX, establishmentId, establishment.getRole());
+            throw new BusinessException("Usuário deve ter o papel de ESTABELECIMENTO", "INVALID_ESTABLISHMENT_ROLE");
+        }
+        return recordRepository.getTotalVolumeByEstablishmentAndPeriod(establishment, start, end);
+    }
+
     // US07, US14 - Generate PDF certificate data
     @Transactional(readOnly = true)
     public CollectionRecordDTO generateCertificate(UUID id) {

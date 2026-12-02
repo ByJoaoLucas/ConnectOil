@@ -66,6 +66,22 @@ public interface CollectionRecordRepository extends JpaRepository<CollectionReco
             @Param("end") LocalDateTime end
     );
 
+    // US07 - Get records for establishment (records from their collection points)
+    @Query("SELECT r FROM CollectionRecord r WHERE r.collectionPoint.establishment = :establishment AND r.collectionDate BETWEEN :start AND :end ORDER BY r.collectionDate DESC")
+    List<CollectionRecord> findByEstablishmentAndDateRange(
+            @Param("establishment") User establishment,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end
+    );
+
+    // US07 - Get total volume for establishment in period
+    @Query("SELECT SUM(r.volumeCollectedLiters) FROM CollectionRecord r WHERE r.collectionPoint.establishment = :establishment AND r.collectionDate BETWEEN :start AND :end")
+    BigDecimal getTotalVolumeByEstablishmentAndPeriod(
+            @Param("establishment") User establishment,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end
+    );
+
     @Query("SELECT COUNT(r) FROM CollectionRecord r WHERE r.collector = :collector AND r.collectionDate BETWEEN :start AND :end")
     long countByCollectorAndPeriod(
             @Param("collector") User collector,

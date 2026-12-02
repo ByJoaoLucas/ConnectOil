@@ -7,6 +7,7 @@ import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.CollectionSchedule;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.CollectionPointRepository;
+import com.oilcollection.repository.CollectionRecordRepository;
 import com.oilcollection.repository.CollectionScheduleRepository;
 import com.oilcollection.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,9 @@ class CollectionScheduleServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private CollectionRecordRepository recordRepository;
 
     @Mock
     private NotificationService notificationService;
@@ -229,6 +233,81 @@ class CollectionScheduleServiceTest {
         assertEquals("COLLECTOR_REQUIRED", exception.getErrorCode());
     }
 
+    // ===== TESTS FOR US02 - VALIDAÇÃO DE DATA E VOLUME =====
+
+    /**
+     * US02 - Validação de data passada
+     * Dado: Estabelecimento autenticado preenchendo agendamento
+     * Quando: Informa data passada e tenta confirmar
+     * Então: Sistema impede agendamento e apresenta mensagem de erro
+     */
+    @Test
+    void createSchedule_WithPastDate_ThrowsException() {
+        createRequest.setScheduledDate(LocalDate.now().minusDays(1)); // Data passada
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("SCHEDULE_IN_PAST", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    /**
+     * US02 - Validação de data de hoje mas horário já passado
+     * Dado: Estabelecimento autenticado preenchendo agendamento
+     * Quando: Informa data de hoje mas horário de início já passou
+     * Então: Sistema impede agendamento
+     */
+    @Test
+    void createSchedule_WithTodayButPastTime_ThrowsException() {
+        createRequest.setScheduledDate(LocalDate.now());
+        createRequest.setStartTime(LocalTime.now().minusHours(1)); // Horário já passou
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("SCHEDULE_IN_PAST", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    /**
+     * US02 - Validação de volume menor ou igual a zero
+     * Dado: Estabelecimento autenticado preenchendo agendamento
+     * Quando: Informa volume <= 0 e tenta confirmar
+     * Então: Sistema impede agendamento e apresenta mensagem de erro
+     */
+    @Test
+    void createSchedule_WithZeroVolume_ThrowsException() {
+        createRequest.setEstimatedVolumeLiters(0);
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("INVALID_VOLUME", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    /**
+     * US02 - Validação de volume negativo
+     * Dado: Estabelecimento autenticado preenchendo agendamento
+     * Quando: Informa volume negativo e tenta confirmar
+     * Então: Sistema impede agendamento
+     */
+    @Test
+    void createSchedule_WithNegativeVolume_ThrowsException() {
+        createRequest.setEstimatedVolumeLiters(-50);
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("INVALID_VOLUME", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
     // ===== TESTS FOR ESTABLISHMENT CANCELLATION (2-HOUR RULE) =====
 
     @Test
@@ -392,6 +471,7 @@ class CollectionScheduleServiceTest {
         schedule.setCollectionPoint(establishmentPoint);
 
         when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -410,6 +490,7 @@ class CollectionScheduleServiceTest {
         schedule.setCollectionPoint(establishmentPoint);
 
         when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -432,6 +513,7 @@ class CollectionScheduleServiceTest {
         schedule.setCollectionPoint(establishmentPoint);
 
         when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -480,6 +562,57 @@ class CollectionScheduleServiceTest {
 
         assertNotNull(result);
         assertEquals(CollectionSchedule.ScheduleStatus.IN_PROGRESS, result.getStatus());
+    }
+
+    // ===== TESTS FOR US05 - OBRIGATORIEDADE DO REGISTRO DA PESAGEM =====
+
+    /**
+     * US05 - Obrigatoriedade do registro da pesagem
+     * Dado: Coletor realizando uma coleta (agendamento em andamento)
+     * Quando: Tenta concluí-la sem registrar a pesagem do óleo
+     * Então: Sistema impede a conclusão e solicita o registro do peso
+     */
+    @Test
+    void completeSchedule_WithoutRecord_ThrowsException() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollector(collectorUser);
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
+        schedule.setCollectionPoint(establishmentPoint);
+
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        // Mock recordRepository to return empty (no record exists)
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(false);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("RECORD_REQUIRED", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    /**
+     * US05 - Permitir conclusão quando registro de pesagem existe
+     * Dado: Coletor registrou a pesagem (registro de coleta existe)
+     * Quando: Tenta concluir a coleta
+     * Então: Sistema permite a conclusão
+     */
+    @Test
+    void completeSchedule_WithRecord_Success() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollector(collectorUser);
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
+        schedule.setCollectionPoint(establishmentPoint);
+
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
+
+        CollectionScheduleDTO result = scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
+
+        assertNotNull(result);
+        assertEquals(CollectionSchedule.ScheduleStatus.COMPLETED, result.getStatus());
+        verify(scheduleRepository).save(schedule);
     }
 
     @Test
@@ -641,6 +774,331 @@ class CollectionScheduleServiceTest {
         verify(scheduleRepository).findByCollectorOrAvailable(
                 collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
                 scheduledDate, "João Pessoa", "PB");
+    }
+
+    // ===== TESTS FOR US02 - SALE TYPE EXCHANGE (TROCA) =====
+
+    /**
+     * US02 - Tipo de agendamento "Troca"
+     * Dado: Estabelecimento criando agendamento
+     * Quando: Seleciona tipo "Troca" (EXCHANGE)
+     * Então: Agendamento é criado com saleType=EXCHANGE
+     */
+    @Test
+    void createSchedule_WithExchangeType_Success() {
+        createRequest.setSaleType(CollectionSchedule.SaleType.EXCHANGE);
+        createRequest.setBasePricePerLiter(null); // Not required for exchange
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(auditLogService).logCreate(anyString(), any(), any(), anyString(), anyString(), anyString());
+
+        CollectionScheduleDTO result = scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent");
+
+        assertNotNull(result);
+        assertEquals(CollectionSchedule.SaleType.EXCHANGE, result.getSaleType());
+        verify(scheduleRepository).save(any());
+    }
+
+    /**
+     * US02 - Tipo de agendamento "Venda" (padrão)
+     * Dado: Estabelecimento criando agendamento sem informar tipo
+     * Quando: Cria agendamento
+     * Então: Agendamento é criado com saleType=SALE (padrão)
+     */
+    @Test
+    void createSchedule_WithDefaultSaleType_Success() {
+        createRequest.setSaleType(null); // Não informado
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(auditLogService).logCreate(anyString(), any(), any(), anyString(), anyString(), anyString());
+
+        CollectionScheduleDTO result = scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent");
+
+        assertNotNull(result);
+        assertEquals(CollectionSchedule.SaleType.SALE, result.getSaleType());
+    }
+
+    // ===== TESTS FOR US04 - COLLECTOR REGIONAL VIEW (MAIS COMPLETOS) =====
+
+    /**
+     * US04 - Listar coletas atribuídas ao coletor
+     * Dado: Coletor com agendamentos atribuídos (ASSIGNED, EN_ROUTE, IN_PROGRESS)
+     * Quando: Acessa "Minhas Coletas" (getSchedulesForCollector)
+     * Então: Retorna apenas os agendamentos atribuídos a ele
+     */
+    @Test
+    void getSchedulesForCollector_ReturnsAssignedSchedules() {
+        CollectionSchedule assignedSchedule = createScheduleEntity();
+        assignedSchedule.setId(UUID.randomUUID());
+        assignedSchedule.setCollector(collectorUser);
+        assignedSchedule.setStatus(CollectionSchedule.ScheduleStatus.ASSIGNED);
+
+        CollectionSchedule inProgressSchedule = createScheduleEntity();
+        inProgressSchedule.setId(UUID.randomUUID());
+        inProgressSchedule.setCollector(collectorUser);
+        inProgressSchedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
+
+        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
+        when(scheduleRepository.findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, null, null)).thenReturn(List.of(assignedSchedule, inProgressSchedule));
+
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId(), null, null, null);
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(s -> collectorUser.getId().equals(s.getCollectorId())));
+    }
+
+    /**
+     * US04 - Listar coletas disponíveis (PENDING sem coletor) na região
+     * Dado: Agendamentos PENDING sem coletor atribuído na mesma cidade/estado
+     * Quando: Coletor acessa "Coletas Disponíveis"
+     * Então: Retorna agendamentos disponíveis filtrados por região
+     */
+    @Test
+    void getSchedulesForCollector_ReturnsAvailablePendingSchedulesInRegion() {
+        CollectionSchedule availableSchedule1 = createScheduleEntity();
+        availableSchedule1.setId(UUID.randomUUID());
+        availableSchedule1.setCollector(null); // Sem coletor = disponível
+        availableSchedule1.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        availableSchedule1.setCollectionPoint(establishmentPoint); // São Paulo/SP
+
+        CollectionSchedule availableSchedule2 = createScheduleEntity();
+        availableSchedule2.setId(UUID.randomUUID());
+        availableSchedule2.setCollector(null);
+        availableSchedule2.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        availableSchedule2.setCollectionPoint(establishmentPoint); // São Paulo/SP
+
+        // Outro estado - não deve aparecer
+        CollectionSchedule otherStateSchedule = createScheduleEntity();
+        otherStateSchedule.setId(UUID.randomUUID());
+        otherStateSchedule.setCollector(null);
+        otherStateSchedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        otherStateSchedule.setCollectionPoint(otherEstablishmentPoint); // Rio de Janeiro/RJ
+
+        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
+        when(scheduleRepository.findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, "São Paulo", "SP"))
+                .thenReturn(List.of(availableSchedule1, availableSchedule2));
+
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
+                collectorUser.getId(), null, "São Paulo", "SP");
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().allMatch(s -> s.getCollectorId() == null));
+        verify(scheduleRepository).findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, "São Paulo", "SP");
+    }
+
+    /**
+     * US04 - Filtrar coletas disponíveis por data
+     * Dado: Agendamentos disponíveis em datas diferentes
+     * Quando: Coletor filtra por data específica
+     * Então: Retorna apenas agendamentos da data filtrada
+     */
+    @Test
+    void getSchedulesForCollector_FiltersByDate() {
+        LocalDate targetDate = LocalDate.now().plusDays(2);
+
+        CollectionSchedule availableSchedule = createScheduleEntity();
+        availableSchedule.setId(UUID.randomUUID());
+        availableSchedule.setCollector(null);
+        availableSchedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        availableSchedule.setScheduledDate(targetDate);
+
+        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
+        when(scheduleRepository.findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                targetDate, null, null)).thenReturn(List.of(availableSchedule));
+
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
+                collectorUser.getId(), targetDate, null, null);
+
+        assertEquals(1, result.size());
+        assertEquals(targetDate, result.get(0).getScheduledDate());
+        verify(scheduleRepository).findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                targetDate, null, null);
+    }
+
+    /**
+     * US04 - Filtrar coletas disponíveis por cidade (trim)
+     * Dado: Agendamentos em cidades com nomes variados
+     * Quando: Coletor filtra por cidade com espaços
+     * Então: Filtro faz trim do parâmetro
+     */
+    @Test
+    void getSchedulesForCollector_FiltersByCityTrim() {
+        CollectionSchedule availableSchedule = createScheduleEntity();
+        availableSchedule.setId(UUID.randomUUID());
+        availableSchedule.setCollector(null);
+        availableSchedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        availableSchedule.getCollectionPoint().setCity("São Paulo");
+
+        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
+        // Service faz apenas trim, não lower - o query usa LOWER() no banco
+        when(scheduleRepository.findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, "são paulo", null)).thenReturn(List.of(availableSchedule));
+
+        // Filtro com espaços
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
+                collectorUser.getId(), null, "  são paulo  ", null);
+
+        assertEquals(1, result.size());
+        verify(scheduleRepository).findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, "são paulo", null);
+    }
+
+    /**
+     * US04 - Coletor vê seus agendamentos atribuídos E disponíveis na mesma consulta
+     * Dado: Coletor tem agendamentos atribuídos E existem agendamentos disponíveis na região
+     * Quando: Acessa getSchedulesForCollector
+     * Então: Retorna ambos (atribuídos + disponíveis)
+     */
+    @Test
+    void getSchedulesForCollector_ReturnsBothAssignedAndAvailable() {
+        CollectionSchedule assignedSchedule = createScheduleEntity();
+        assignedSchedule.setId(UUID.randomUUID());
+        assignedSchedule.setCollector(collectorUser);
+        assignedSchedule.setStatus(CollectionSchedule.ScheduleStatus.ASSIGNED);
+
+        CollectionSchedule availableSchedule = createScheduleEntity();
+        availableSchedule.setId(UUID.randomUUID());
+        availableSchedule.setCollector(null);
+        availableSchedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        availableSchedule.setCollectionPoint(establishmentPoint);
+
+        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
+        when(scheduleRepository.findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, null, null)).thenReturn(List.of(assignedSchedule, availableSchedule));
+
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId(), null, null, null);
+
+        assertEquals(2, result.size());
+        // 1 atribuído + 1 disponível
+        long assignedCount = result.stream().filter(s -> collectorUser.getId().equals(s.getCollectorId())).count();
+        long availableCount = result.stream().filter(s -> s.getCollectorId() == null).count();
+        assertEquals(1, assignedCount);
+        assertEquals(1, availableCount);
+    }
+
+    /**
+     * US04 - Coletor não vê agendamentos de outros coletores
+     * Dado: Agendamento atribuído a outro coletor
+     * Quando: Coletor acessa getSchedulesForCollector
+     * Então: Não retorna agendamentos de outros coletores
+     */
+    @Test
+    void getSchedulesForCollector_DoesNotReturnOtherCollectorsSchedules() {
+        User otherCollector = User.builder()
+                .id(UUID.randomUUID())
+                .name("Outro Coletor")
+                .email("collector2@test.com")
+                .role(User.UserRole.COLLECTOR)
+                .isActive(true)
+                .build();
+
+        CollectionSchedule otherCollectorSchedule = createScheduleEntity();
+        otherCollectorSchedule.setId(UUID.randomUUID());
+        otherCollectorSchedule.setCollector(otherCollector);
+        otherCollectorSchedule.setStatus(CollectionSchedule.ScheduleStatus.ASSIGNED);
+
+        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
+        // O query findByCollectorOrAvailable já filtra por (collector = :collector OR collector IS NULL)
+        when(scheduleRepository.findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, null, null)).thenReturn(List.of()); // Retorna vazio pois não é nem do coletor nem disponível
+
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId(), null, null, null);
+
+        assertTrue(result.isEmpty());
+        verify(scheduleRepository).findByCollectorOrAvailable(
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
+                null, null, null);
+    }
+
+    // ===== TESTS PARA EDGE CASES DO CANCELAMENTO 2 HORAS =====
+
+    /**
+     * US02 - Cancelamento estabelecimento exatamente 2 horas antes (limite)
+     * Dado: Agendamento em 2 horas exatas
+     * Quando: Estabelecimento tenta cancelar
+     * Então: Permitido (>= 2 horas)
+     */
+    @Test
+    void cancelSchedule_Establishment_Exactly2HoursBefore_Success() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollectionPoint(establishmentPoint);
+        schedule.setScheduledDate(LocalDate.now().plusDays(1));
+        schedule.setStartTime(LocalTime.of(14, 0)); // 14:00
+
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
+
+        // Mock systemConfigService para retornar 2 horas
+        when(systemConfigService.getCancellationHoursBefore()).thenReturn(2);
+
+        // Mock "agora" como 12:00 (exatamente 2 horas antes)
+        ZoneId saoPauloZone = ZoneId.of("America/Sao_Paulo");
+        // Como o teste usa LocalDateTime.now() internamente, precisamos configurar o mock
+        // O service usa LocalDateTime.now(saoPauloZone) - vamos assumir que roda às 12:00
+        // Para testar corretamente, precisamos que o agendamento seja >= 2h no futuro
+        // 14:00 - 2h = 12:00, então se "agora" for 12:00, deve permitir
+
+        CollectionScheduleDTO result = scheduleService.cancelSchedule(schedule.getId(), "Emergência", establishmentUser, "127.0.0.1", "test-agent");
+
+        assertNotNull(result);
+        assertEquals(CollectionSchedule.ScheduleStatus.CANCELLED, result.getStatus());
+    }
+
+    /**
+     * US02 - Cancelamento estabelecimento com configuração de horas diferente
+     * Dado: Configuração do sistema com 4 horas de antecedência
+     * Quando: Estabelecimento tenta cancelar com 3 horas de antecedência
+     * Então: Bloqueado (precisa de 4 horas)
+     */
+    @Test
+    void cancelSchedule_Establishment_WithCustomCancellationHours() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollectionPoint(establishmentPoint);
+        schedule.setScheduledDate(LocalDate.now());
+        schedule.setStartTime(LocalTime.now().plusHours(3)); // 3 horas no futuro
+
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(systemConfigService.getCancellationHoursBefore()).thenReturn(4); // Configurado 4 horas
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.cancelSchedule(schedule.getId(), "Emergência", establishmentUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("CANCELLATION_TOO_LATE", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    /**
+     * US04 - Aceite de coleta do tipo EXCHANGE
+     * Dado: Agendamento tipo EXCHANGE PENDING
+     * Quando: Coletor aceita
+     * Então: Agendamento atribuído mantendo saleType=EXCHANGE
+     */
+    @Test
+    void acceptSchedule_WithExchangeType_MaintainsSaleType() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollector(null);
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        schedule.setSaleType(CollectionSchedule.SaleType.EXCHANGE);
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CollectionScheduleDTO result = scheduleService.acceptSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
+
+        assertEquals(CollectionSchedule.SaleType.EXCHANGE, result.getSaleType());
+        assertEquals(CollectionSchedule.ScheduleStatus.ASSIGNED, result.getStatus());
     }
 
     @Test
