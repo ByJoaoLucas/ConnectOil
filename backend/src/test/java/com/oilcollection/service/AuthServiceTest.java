@@ -4,6 +4,7 @@ import com.oilcollection.dto.AuthRequestDTO;
 import com.oilcollection.dto.AuthResponseDTO;
 import com.oilcollection.dto.UserDTO;
 import com.oilcollection.exception.BusinessException;
+import com.oilcollection.model.AuditLog;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.UserRepository;
 import com.oilcollection.security.JwtTokenProvider;
@@ -15,10 +16,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -442,5 +445,102 @@ class AuthServiceTest {
                 () -> authService.register(collectorRegisterRequest, httpRequest));
 
         assertEquals("WEAK_PASSWORD", exception.getErrorCode());
+    }
+
+    // ===== ACCOUNT LOCKOUT TESTS (US08) =====
+
+    @Test
+    void login_AccountLockedAfterMaxAttempts_ThrowsException() {
+        // Dado: usuário existe, configuração de lockout: 5 tentativas, 15 minutos
+        lenient().when(systemConfigService.getAccountLockoutMaxAttempts()).thenReturn(5);
+        lenient().when(systemConfigService.getAccountLockoutDurationMinutes()).thenReturn(15);
+        lenient().when(userRepository.findByEmail(testUser.getEmail())).thenReturn(Optional.of(testUser));
+        lenient().when(httpRequest.getHeader("User-Agent")).thenReturn("test-agent");
+        lenient().when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
+        lenient().when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
+
+        // Quando: 5 tentativas de login falhas
+        for (int i = 1; i <= 5; i++) {
+            try {
+                authService.login(loginRequest, httpRequest);
+            } catch (BusinessException e) {
+                assertEquals("INVALID_CREDENTIALS", e.getErrorCode());
+            }
+        }
+
+        // Então: conta deve estar bloqueada (failedLoginAttempts = 5)
+        verify(userRepository, atLeast(5)).save(argThat(u -> u.getFailedLoginAttempts() >= 5));
+        // A 6ª tentativa deve falhar com ACCOUNT_LOCKED
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> authService.login(loginRequest, httpRequest));
+        assertEquals("ACCOUNT_LOCKED", exception.getErrorCode());
+        assertTrue(exception.getMessage().contains("bloqueada"));
+    }
+
+    @Test
+    void login_SuccessfulLogin_ResetsFailedAttempts() {
+        // Dado: usuário com tentativas falhas anteriores (mas não bloqueado - lockedUntil = null)
+        testUser.setFailedLoginAttempts(3);
+        testUser.setLockedUntil(null); // Conta não está bloqueada, apenas tem tentativas falhas
+
+        Authentication authentication = new UsernamePasswordAuthenticationToken(testUser, null, testUser.getAuthorities());
+        lenient().when(userRepository.findByEmail(testUser.getEmail())).thenReturn(Optional.of(testUser));
+        lenient().when(authenticationManager.authenticate(any())).thenReturn(authentication);
+        lenient().when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(jwtTokenProvider.generateToken(authentication)).thenReturn("access-token");
+        lenient().when(jwtTokenProvider.generateRefreshToken(testUser.getEmail())).thenReturn("refresh-token");
+        lenient().when(jwtTokenProvider.getJwtProperties()).thenReturn(new com.oilcollection.security.JwtProperties());
+
+        // Quando: login bem-sucedido
+        AuthResponseDTO response = authService.login(loginRequest, httpRequest);
+
+        // Então: tentativas falhas resetadas
+        assertNotNull(response);
+        verify(userRepository).save(argThat(u ->
+                u.getFailedLoginAttempts() == 0 && u.getLockedUntil() == null
+        ));
+    }
+
+    @Test
+    void login_AccountLocked_ThrowsExceptionWithoutCallingAuthManager() {
+        // Dado: conta já bloqueada
+        testUser.setLockedUntil(LocalDateTime.now().plusMinutes(10));
+        lenient().when(userRepository.findByEmail(testUser.getEmail())).thenReturn(Optional.of(testUser));
+        lenient().when(httpRequest.getHeader("User-Agent")).thenReturn("test-agent");
+        lenient().when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
+
+        // Quando: tentar fazer login
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> authService.login(loginRequest, httpRequest));
+
+        // Então: deve lançar ACCOUNT_LOCKED sem chamar authenticationManager
+        assertEquals("ACCOUNT_LOCKED", exception.getErrorCode());
+        verify(authenticationManager, never()).authenticate(any());
+        verify(auditLogService).log(eq("USER_LOGIN"), any(), eq(AuditLog.Action.LOGIN_FAILED.name()), any(), any(),
+                contains("account_locked"), anyString(), anyString());
+    }
+
+    @Test
+    void login_ExpiredLockout_AllowsLogin() {
+        // Dado: conta estava bloqueada mas lockout expirou
+        testUser.setLockedUntil(LocalDateTime.now().minusMinutes(5));
+        testUser.setFailedLoginAttempts(5);
+
+        Authentication authentication = new UsernamePasswordAuthenticationToken(testUser, null, testUser.getAuthorities());
+        when(userRepository.findByEmail(testUser.getEmail())).thenReturn(Optional.of(testUser));
+        when(authenticationManager.authenticate(any())).thenReturn(authentication);
+        when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jwtTokenProvider.generateToken(authentication)).thenReturn("access-token");
+        when(jwtTokenProvider.generateRefreshToken(testUser.getEmail())).thenReturn("refresh-token");
+        when(jwtTokenProvider.getJwtProperties()).thenReturn(new com.oilcollection.security.JwtProperties());
+
+        // Quando: tentar fazer login
+        AuthResponseDTO response = authService.login(loginRequest, httpRequest);
+
+        // Então: deve permitir login e resetar tentativas
+        assertNotNull(response);
+        verify(userRepository).save(argThat(u ->
+                u.getFailedLoginAttempts() == 0 && u.getLockedUntil() == null
+        ));
     }
 }

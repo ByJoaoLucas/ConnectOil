@@ -1138,6 +1138,130 @@ class CollectionScheduleServiceTest {
         verify(scheduleRepository, never()).save(any());
     }
 
+    // ===== ALMOST FULL ALERT TESTS (US11) =====
+
+    @Test
+    void checkAndTriggerAlmostFullAlert_TriggersAt80Percent_NotifiesCollectorAndEstablishment() {
+        // Dado: ponto com capacidade 1000L, volume 800L (80%), alerta não ativo
+        CollectionPoint point = CollectionPoint.builder()
+                .id(UUID.randomUUID())
+                .name("Posto Teste")
+                .capacityLiters(1000)
+                .currentVolumeLiters(800)
+                .alertAlmostFull(false)
+                .collector(collectorUser)
+                .establishment(establishmentUser)
+                .build();
+
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
+        schedule.setCollectionPoint(point);
+
+        // completeSchedule verifica existsBySchedule
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pointRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Quando: completar agendamento (que chama checkAndTriggerAlmostFullAlert)
+        scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
+
+        // Então: deve notificar coletor e estabelecimento sobre quase cheio
+        verify(notificationService).notifyAlmostFull(collectorUser.getId(), point.getId(), point.getName());
+        verify(notificationService).notifyAlmostFull(establishmentUser.getId(), point.getId(), point.getName());
+    }
+
+    @Test
+    void checkAndTriggerAlmostFullAlert_DoesNotNotify_WhenBelow80Percent() {
+        // Dado: ponto com capacidade 1000L, volume 700L (70%), abaixo do threshold
+        CollectionPoint point = CollectionPoint.builder()
+                .id(UUID.randomUUID())
+                .name("Posto Teste")
+                .capacityLiters(1000)
+                .currentVolumeLiters(700)
+                .alertAlmostFull(false)
+                .collector(collectorUser)
+                .establishment(establishmentUser)
+                .build();
+
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
+        schedule.setCollectionPoint(point);
+
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        // pointRepository.save não é chamado quando volume < 80% e alerta não ativo
+
+        // Quando: completar agendamento
+        scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
+
+        // Então: não deve notificar quase cheio
+        verify(notificationService, never()).notifyAlmostFull(any(), any(), anyString());
+    }
+
+    @Test
+    void checkAndTriggerAlmostFullAlert_DoesNotNotify_WhenAlertAlreadyActive() {
+        // Dado: ponto com alerta já ativo
+        CollectionPoint point = CollectionPoint.builder()
+                .id(UUID.randomUUID())
+                .name("Posto Teste")
+                .capacityLiters(1000)
+                .currentVolumeLiters(850)
+                .alertAlmostFull(true) // Alerta já ativo
+                .alertTriggeredAt(java.time.LocalDateTime.now().minusHours(1))
+                .collector(collectorUser)
+                .establishment(establishmentUser)
+                .build();
+
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
+        schedule.setCollectionPoint(point);
+
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        // pointRepository.save não é chamado quando alerta já ativo (não re-dispara)
+
+        // Quando: completar agendamento
+        scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
+
+        // Então: não deve notificar novamente (já notificado antes)
+        verify(notificationService, never()).notifyAlmostFull(any(), any(), anyString());
+    }
+
+    @Test
+    void checkAndTriggerAlmostFullAlert_ResetsAlert_WhenVolumeDropsBelow70Percent() {
+        // Dado: ponto com alerta ativo (85%), mas volume cai para 60%
+        CollectionPoint point = CollectionPoint.builder()
+                .id(UUID.randomUUID())
+                .name("Posto Teste")
+                .capacityLiters(1000)
+                .currentVolumeLiters(600) // 60% - abaixo de 70%
+                .alertAlmostFull(true) // Alerta estava ativo
+                .alertTriggeredAt(java.time.LocalDateTime.now().minusHours(1))
+                .collector(collectorUser)
+                .establishment(establishmentUser)
+                .build();
+
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
+        schedule.setCollectionPoint(point);
+
+        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pointRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Quando: completar agendamento
+        scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
+
+        // Então: alerta deve ser resetado no ponto
+        verify(pointRepository).save(argThat(p ->
+                !p.getAlertAlmostFull() && p.getAlertTriggeredAt() == null
+        ));
+    }
+
     // ===== HELPER METHODS =====
 
     private CollectionSchedule createScheduleEntity() {
