@@ -138,12 +138,11 @@ describe('CollectionPointsPage', () => {
       expect(screen.getByText('Nenhum ponto de coleta encontrado')).toBeInTheDocument();
     });
 
-    it('opens the create point modal', () => {
+    it('does not show Novo Ponto button for collector', () => {
       render(<CollectionPointsPage />);
 
-      fireEvent.click(screen.getByText('Novo Ponto'));
-
-      expect(screen.getByText('Novo Ponto de Coleta')).toBeInTheDocument();
+      expect(screen.queryByText('Novo Ponto')).not.toBeInTheDocument();
+      expect(screen.queryByText('Novo Ponto de Coleta')).not.toBeInTheDocument();
     });
 
     it('shows delete button for admin/collector', () => {
