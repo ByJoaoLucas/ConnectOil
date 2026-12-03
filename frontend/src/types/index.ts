@@ -64,6 +64,9 @@ export interface CollectionPoint {
   collectorId?: string;
   collectorName?: string;
   fillPercentage: number;
+  // US11 - Almost full alert
+  alertAlmostFull?: boolean;
+  alertTriggeredAt?: string;
   createdAt?: string;
   updatedAt?: string;
 }
