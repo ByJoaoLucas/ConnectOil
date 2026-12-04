@@ -113,15 +113,9 @@ CREATE INDEX idx_record_collector ON collection_records(collector_id);
 CREATE INDEX idx_record_schedule ON collection_records(schedule_id);
 CREATE INDEX idx_record_verified ON collection_records(verified_by_manager);
 
--- Insert default admin user (password: admin123)
-INSERT INTO users (id, name, email, password, cpf, role, is_active, created_at)
-VALUES (
-    uuid_generate_v4(),
-    'System Administrator',
-    'admin@oilcollection.com',
-    '$2a$12$5B5LDD6yzdca1S.krjHLteG2Scita//1jj/PZLpbK5mS8Llz60fEK',
-    '00000000000',
-    'ADMIN',
-    true,
-    CURRENT_TIMESTAMP
-) ON CONFLICT (email) DO NOTHING;
+-- Insert test users (passwords: admin123, Coletor@123, Estabelecimento@123)
+INSERT INTO users (id, name, email, password, cpf, role, is_active, created_at) VALUES
+    (uuid_generate_v4(), 'System Administrator', 'admin@connectoil.com', '$2b$12$9rkSxg/xrfqvOlZn1V2zVOo3OWIltpoEwlJWbwSM1GzQkCAGAyF/S', '00000000000', 'ADMIN', true, CURRENT_TIMESTAMP),
+    (uuid_generate_v4(), 'Coletor Teste', 'coletor@connectoil.com', '$2b$12$uryeXk5gxw7ixiosQXOZhu2RnOV4lLkKWYzCJSn43tbd25zHVM8cK', '11111111111', 'COLLECTOR', true, CURRENT_TIMESTAMP),
+    (uuid_generate_v4(), 'Estabelecimento Teste', 'estabelecimento@connectoil.com', '$2b$12$Hr/osvZ65lcVSeggrfDHJeQTnH9POAHL4pn2rWn9YrUXZ3nFauhoG', '00000000001', 'ESTABLISHMENT', true, CURRENT_TIMESTAMP)
+ON CONFLICT (email) DO NOTHING;

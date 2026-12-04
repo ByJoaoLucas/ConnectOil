@@ -45,6 +45,7 @@ export function Layout({ children }: LayoutProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [isMobile, setIsMobile] = useState(false);
 
   // Notification state
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -128,44 +129,50 @@ export function Layout({ children }: LayoutProps) {
     }
   }, [user, fetchUnreadCount]);
 
+  // Detect mobile viewport
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 1024); // lg breakpoint
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
   // Show notifications for ESTABLISHMENT, ADMIN, and COLLECTOR roles
   const showNotifications = user && ['ESTABLISHMENT', 'ADMIN', 'COLLECTOR'].includes(user.role);
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
+  // Determine sidebar classes based on device and state
+  const sidebarClasses = isMobile
+    ? `sidebar ${sidebarOpen ? 'sidebar-mobile-open' : 'sidebar-mobile-closed'}`
+    : `sidebar ${sidebarOpen ? 'sidebar-desktop-open' : 'sidebar-desktop-closed'}`;
+
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Mobile overlay backdrop */}
-      {!sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
-          onClick={toggleSidebar}
-          aria-hidden="true"
-        />
-      )}
+      {/* NO OVERLAY on any device */}
 
       {/* Layout container - flex on desktop, stacked on mobile */}
       <div className="layout-container">
         {/* Sidebar */}
-        <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+        <aside className={sidebarClasses}>
           <div className="flex flex-col h-full">
             <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200">
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center flex-shrink-0">
                   <BrandLogo className="h-6 w-6 object-contain" />
                 </div>
-                {sidebarOpen && (
-                  <span className="text-xl font-bold text-gray-900 whitespace-nowrap">Connect Oil</span>
-                )}
+                <span className="sidebar-title text-xl font-bold text-gray-900 whitespace-nowrap">Connect Oil</span>
               </div>
               {/* Mobile-only close button inside sidebar */}
-              <button
-                onClick={toggleSidebar}
-                className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0 lg:hidden"
-                aria-label="Fechar menu"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
+              {isMobile && sidebarOpen && (
+                <button
+                  onClick={toggleSidebar}
+                  className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0"
+                  aria-label="Fechar menu"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
             </div>
 
             <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
@@ -178,23 +185,30 @@ export function Layout({ children }: LayoutProps) {
                       ? 'bg-primary-50 text-primary-700'
                       : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                   }`}
+                  // On mobile, close sidebar after navigation
+                  onClick={isMobile ? () => setSidebarOpen(false) : undefined}
                 >
                   <item.icon className={`w-5 h-5 ${sidebarOpen ? 'mr-3' : 'mx-auto'}`} aria-hidden="true" />
-                  {sidebarOpen && <span className="whitespace-nowrap">{item.name}</span>}
+                  {/* Show label: Desktop/Tablet when expanded, Mobile when open */}
+                  {((!isMobile && sidebarOpen) || (isMobile && sidebarOpen)) && (
+                    <span className="sidebar-text whitespace-nowrap">{item.name}</span>
+                  )}
                 </Link>
               ))}
             </nav>
 
             <div className="p-4 border-t border-gray-200 flex-shrink-0">
-              <div className={`flex ${sidebarOpen ? 'flex-row items-center space-x-3' : 'flex-col items-center space-y-2'}`}>
+              <div className={`flex ${!isMobile && sidebarOpen ? 'flex-row items-center space-x-3' : 'flex-col items-center space-y-2'}`}>
                 <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0">
                   <User className="w-5 h-5 text-primary-600" />
                 </div>
-                {sidebarOpen && (
+                {/* Show user info: Desktop/Tablet when expanded, Mobile when open */}
+                {((!isMobile && sidebarOpen) || (isMobile && sidebarOpen)) && (
                   <Link
                     href="/profile"
-                    className="flex-1 min-w-0 flex items-center space-x-2 px-2 py-1.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer group"
+                    className="sidebar-user-info flex-1 min-w-0 flex items-center space-x-2 px-2 py-1.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer group"
                     title="Meu Perfil"
+                    onClick={isMobile ? () => setSidebarOpen(false) : undefined}
                   >
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate group-hover:text-primary-600 transition-colors">{user?.name}</p>
@@ -204,7 +218,7 @@ export function Layout({ children }: LayoutProps) {
                   </Link>
                 )}
                 <button
-                  onClick={handleLogout}
+                  onClick={isMobile ? () => { handleLogout(); setSidebarOpen(false); } : handleLogout}
                   className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0 w-10 h-10"
                   title="Sair"
                 >
@@ -220,14 +234,18 @@ export function Layout({ children }: LayoutProps) {
           <header className="sticky top-0 z-30 bg-white border-b border-gray-200">
             <div className="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
               <div className="flex items-center space-x-4">
-                {/* Sidebar toggle button - always visible in header, consistent chevron icon */}
+                {/* Sidebar toggle button - always visible in header */}
                 <button
                   onClick={toggleSidebar}
                   className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
-                  aria-label={sidebarOpen ? 'Recolher menu' : 'Expandir menu'}
+                  aria-label={isMobile ? (sidebarOpen ? 'Fechar menu' : 'Abrir menu') : (sidebarOpen ? 'Recolher menu' : 'Expandir menu')}
                 >
                   {sidebarOpen ? <ChevronLeft className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
                 </button>
+                {/* Mobile: show app title next to hamburger */}
+                {isMobile && (
+                  <span className="text-xl font-bold text-gray-900">Connect Oil</span>
+                )}
               </div>
 
               <div className="flex items-center space-x-4">
@@ -328,7 +346,7 @@ export function Layout({ children }: LayoutProps) {
                     {/* Click outside to close */}
                     {notificationsOpen && (
                       <div
-                        className="fixed inset-0 z-40"
+                        className="fixed inset-0 z-30"
                         onClick={() => setNotificationsOpen(false)}
                         aria-hidden="true"
                       />

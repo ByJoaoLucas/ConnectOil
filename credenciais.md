@@ -1,4 +1,4 @@
-# Credenciais de Acesso - ConnectOil
+# Credenciais de Teste - ConnectOil
 
 ## Administrador
 - **Email:** admin@connectoil.com
