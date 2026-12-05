@@ -75,6 +75,11 @@ public class CollectionPointDTO {
 
     private String establishmentName;
 
+    // US11 - Almost full alert fields
+    private Boolean alertAlmostFull;
+
+    private java.time.LocalDateTime alertTriggeredAt;
+
     public static CollectionPointDTO fromEntity(CollectionPoint point) {
         CollectionPointDTO dto = new CollectionPointDTO();
         dto.setId(point.getId());
@@ -103,6 +108,9 @@ public class CollectionPointDTO {
             dto.setEstablishmentId(point.getEstablishment().getId());
             dto.setEstablishmentName(point.getEstablishment().getName());
         }
+        // US11 - Almost full alert fields
+        dto.setAlertAlmostFull(point.getAlertAlmostFull());
+        dto.setAlertTriggeredAt(point.getAlertTriggeredAt());
         return dto;
     }
 
