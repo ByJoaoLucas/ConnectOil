@@ -893,7 +893,7 @@ class CollectionScheduleServiceTest {
         assertEquals(CollectionSchedule.SaleType.SALE, result.getSaleType());
     }
 
-    // ===== TESTS FOR US04 - COLLECTOR REGIONAL VIEW (MAIS COMPLETOS) =====
+    // ===== TESTS FOR US04 - COLLECTOR REGIONAL VIEW =====
 
     /**
      * US04 - Listar coletas atribuídas ao coletor
@@ -915,122 +915,51 @@ class CollectionScheduleServiceTest {
 
         when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
         when(scheduleRepository.findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, null, null)).thenReturn(List.of(assignedSchedule, inProgressSchedule));
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING))
+                .thenReturn(List.of(assignedSchedule, inProgressSchedule));
 
-        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId(), null, null, null);
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId());
 
         assertEquals(2, result.size());
         assertTrue(result.stream().allMatch(s -> collectorUser.getId().equals(s.getCollectorId())));
     }
 
     /**
-     * US04 - Listar coletas disponíveis (PENDING sem coletor) na região
-     * Dado: Agendamentos PENDING sem coletor atribuído na mesma cidade/estado
+     * US04 - Listar coletas disponíveis (PENDING sem coletor)
+     * Dado: Agendamentos PENDING sem coletor atribuído
      * Quando: Coletor acessa "Coletas Disponíveis"
-     * Então: Retorna agendamentos disponíveis filtrados por região
+     * Então: Retorna agendamentos disponíveis
      */
     @Test
-    void getSchedulesForCollector_ReturnsAvailablePendingSchedulesInRegion() {
+    void getSchedulesForCollector_ReturnsAvailablePendingSchedules() {
         CollectionSchedule availableSchedule1 = createScheduleEntity();
         availableSchedule1.setId(UUID.randomUUID());
         availableSchedule1.setCollector(null); // Sem coletor = disponível
         availableSchedule1.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
-        availableSchedule1.setCollectionPoint(establishmentPoint); // São Paulo/SP
+        availableSchedule1.setCollectionPoint(establishmentPoint);
 
         CollectionSchedule availableSchedule2 = createScheduleEntity();
         availableSchedule2.setId(UUID.randomUUID());
         availableSchedule2.setCollector(null);
         availableSchedule2.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
-        availableSchedule2.setCollectionPoint(establishmentPoint); // São Paulo/SP
-
-        // Outro estado - não deve aparecer
-        CollectionSchedule otherStateSchedule = createScheduleEntity();
-        otherStateSchedule.setId(UUID.randomUUID());
-        otherStateSchedule.setCollector(null);
-        otherStateSchedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
-        otherStateSchedule.setCollectionPoint(otherEstablishmentPoint); // Rio de Janeiro/RJ
+        availableSchedule2.setCollectionPoint(establishmentPoint);
 
         when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
         when(scheduleRepository.findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, "São Paulo", "SP"))
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING))
                 .thenReturn(List.of(availableSchedule1, availableSchedule2));
 
-        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
-                collectorUser.getId(), null, "São Paulo", "SP");
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId());
 
         assertEquals(2, result.size());
         assertTrue(result.stream().allMatch(s -> s.getCollectorId() == null));
         verify(scheduleRepository).findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, "São Paulo", "SP");
-    }
-
-    /**
-     * US04 - Filtrar coletas disponíveis por data
-     * Dado: Agendamentos disponíveis em datas diferentes
-     * Quando: Coletor filtra por data específica
-     * Então: Retorna apenas agendamentos da data filtrada
-     */
-    @Test
-    void getSchedulesForCollector_FiltersByDate() {
-        LocalDate targetDate = LocalDate.now().plusDays(2);
-
-        CollectionSchedule availableSchedule = createScheduleEntity();
-        availableSchedule.setId(UUID.randomUUID());
-        availableSchedule.setCollector(null);
-        availableSchedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
-        availableSchedule.setScheduledDate(targetDate);
-
-        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
-        when(scheduleRepository.findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                targetDate, null, null)).thenReturn(List.of(availableSchedule));
-
-        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
-                collectorUser.getId(), targetDate, null, null);
-
-        assertEquals(1, result.size());
-        assertEquals(targetDate, result.get(0).getScheduledDate());
-        verify(scheduleRepository).findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                targetDate, null, null);
-    }
-
-    /**
-     * US04 - Filtrar coletas disponíveis por cidade (trim)
-     * Dado: Agendamentos em cidades com nomes variados
-     * Quando: Coletor filtra por cidade com espaços
-     * Então: Filtro faz trim do parâmetro
-     */
-    @Test
-    void getSchedulesForCollector_FiltersByCityTrim() {
-        CollectionSchedule availableSchedule = createScheduleEntity();
-        availableSchedule.setId(UUID.randomUUID());
-        availableSchedule.setCollector(null);
-        availableSchedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
-        availableSchedule.getCollectionPoint().setCity("São Paulo");
-
-        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
-        // Service faz apenas trim, não lower - o query usa LOWER() no banco
-        when(scheduleRepository.findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, "são paulo", null)).thenReturn(List.of(availableSchedule));
-
-        // Filtro com espaços
-        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
-                collectorUser.getId(), null, "  são paulo  ", null);
-
-        assertEquals(1, result.size());
-        verify(scheduleRepository).findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, "são paulo", null);
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING);
     }
 
     /**
      * US04 - Coletor vê seus agendamentos atribuídos E disponíveis na mesma consulta
-     * Dado: Coletor tem agendamentos atribuídos E existem agendamentos disponíveis na região
+     * Dado: Coletor tem agendamentos atribuídos E existem agendamentos disponíveis
      * Quando: Acessa getSchedulesForCollector
      * Então: Retorna ambos (atribuídos + disponíveis)
      */
@@ -1049,10 +978,10 @@ class CollectionScheduleServiceTest {
 
         when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
         when(scheduleRepository.findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, null, null)).thenReturn(List.of(assignedSchedule, availableSchedule));
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING))
+                .thenReturn(List.of(assignedSchedule, availableSchedule));
 
-        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId(), null, null, null);
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId());
 
         assertEquals(2, result.size());
         // 1 atribuído + 1 disponível
@@ -1086,15 +1015,14 @@ class CollectionScheduleServiceTest {
         when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
         // O query findByCollectorOrAvailable já filtra por (collector = :collector OR collector IS NULL)
         when(scheduleRepository.findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, null, null)).thenReturn(List.of()); // Retorna vazio pois não é nem do coletor nem disponível
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING))
+                .thenReturn(List.of()); // Retorna vazio pois não é nem do coletor nem disponível
 
-        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId(), null, null, null);
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId());
 
         assertTrue(result.isEmpty());
         verify(scheduleRepository).findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                null, null, null);
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING);
     }
 
     // ===== TESTS PARA EDGE CASES DO CANCELAMENTO 2 HORAS =====
