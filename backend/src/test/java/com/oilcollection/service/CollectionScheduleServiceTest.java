@@ -75,6 +75,14 @@ class CollectionScheduleServiceTest {
     private CollectionPoint otherEstablishmentPoint;
     private CollectionScheduleDTO createRequest;
 
+    private LocalDate nextWeekday() {
+        LocalDate date = LocalDate.now().plusDays(1);
+        while (date.getDayOfWeek().getValue() > 5) {
+            date = date.plusDays(1);
+        }
+        return date;
+    }
+
     @BeforeEach
     void setUp() {
         lenient().when(httpRequest.getHeader("User-Agent")).thenReturn("test-agent");
@@ -139,13 +147,14 @@ class CollectionScheduleServiceTest {
 
         createRequest = new CollectionScheduleDTO();
         createRequest.setCollectionPointId(establishmentPoint.getId());
-        createRequest.setScheduledDate(LocalDate.now().plusDays(1));
+        createRequest.setScheduledDate(nextWeekday());
         createRequest.setStartTime(LocalTime.of(10, 0));
         createRequest.setEndTime(LocalTime.of(12, 0));
         createRequest.setEstimatedVolumeLiters(100);
         createRequest.setNotes("Teste");
         createRequest.setSaleType(CollectionSchedule.SaleType.SALE);
         createRequest.setTimeWindow("MORNING");
+        createRequest.setOilType("vegetal");
         createRequest.setBasePricePerLiter(BigDecimal.valueOf(5.0));
     }
 
@@ -164,6 +173,7 @@ class CollectionScheduleServiceTest {
         assertNull(result.getCollectorId());
         assertEquals(CollectionSchedule.ScheduleStatus.PENDING, result.getStatus());
         assertEquals(CollectionSchedule.SaleType.SALE, result.getSaleType());
+        assertEquals("vegetal", result.getOilType());
         assertEquals("MORNING", result.getTimeWindow());
         verify(scheduleRepository).save(any());
     }
@@ -195,7 +205,7 @@ class CollectionScheduleServiceTest {
         // Create a request with this point's ID
         CollectionScheduleDTO requestForPoint = new CollectionScheduleDTO();
         requestForPoint.setCollectionPointId(pointWithoutEstablishment.getId());
-        requestForPoint.setScheduledDate(LocalDate.now().plusDays(1));
+        requestForPoint.setScheduledDate(nextWeekday());
         requestForPoint.setStartTime(LocalTime.of(10, 0));
         requestForPoint.setEndTime(LocalTime.of(12, 0));
         requestForPoint.setEstimatedVolumeLiters(100);
@@ -213,16 +223,51 @@ class CollectionScheduleServiceTest {
     }
 
     @Test
-    void createSchedule_Collector_RequiresCollectorId() {
+    void createSchedule_Collector_AssignsScheduleToSelfWithoutCollectorId() {
         createRequest.setCollectorId(null);
         when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
-        // Point has no collector assigned, so it should pass ownership check for collector
         establishmentPoint.setCollector(null);
+        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(auditLogService).logCreate(anyString(), any(), any(), anyString(), anyString(), anyString());
+
+        CollectionScheduleDTO result = scheduleService.createSchedule(
+                createRequest, collectorUser, "127.0.0.1", "test-agent"
+        );
+
+        assertEquals(collectorUser.getId(), result.getCollectorId());
+        assertEquals(CollectionSchedule.ScheduleStatus.PENDING, result.getStatus());
+        verify(scheduleRepository).save(any());
+    }
+
+    @Test
+    void createSchedule_Collector_CannotAssignScheduleToAnotherCollector() {
+        createRequest.setCollectorId(UUID.randomUUID());
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, collectorUser, "127.0.0.1", "test-agent"));
 
-        assertEquals("COLLECTOR_REQUIRED", exception.getErrorCode());
+        assertEquals("UNAUTHORIZED_ACTION", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSchedule_Collector_CannotSchedulePointAssignedToAnotherCollector() {
+        User otherCollector = User.builder()
+                .id(UUID.randomUUID())
+                .name("Outro Coletor")
+                .email("other-collector@test.com")
+                .role(User.UserRole.COLLECTOR)
+                .isActive(true)
+                .build();
+        establishmentPoint.setCollector(otherCollector);
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, collectorUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("POINT_ASSIGNED_TO_OTHER", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
     }
 
     @Test
@@ -253,6 +298,31 @@ class CollectionScheduleServiceTest {
                 () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
 
         assertEquals("SCHEDULE_IN_PAST", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSchedule_WithWeekend_ThrowsException() {
+        createRequest.setScheduledDate(LocalDate.now().with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.SATURDAY)));
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("SCHEDULE_WEEKEND", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
+    @Test
+    void createSchedule_OutsideBusinessHours_ThrowsException() {
+        createRequest.setScheduledDate(nextWeekday());
+        createRequest.setStartTime(LocalTime.of(19, 0));
+        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
+
+        assertEquals("SCHEDULE_OUTSIDE_BUSINESS_HOURS", exception.getErrorCode());
         verify(scheduleRepository, never()).save(any());
     }
 

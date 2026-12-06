@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SchedulesPage from './page';
 
 jest.mock('@tanstack/react-query', () => ({
@@ -140,11 +140,12 @@ describe('SchedulesPage', () => {
       useAuth.mockReturnValue({ user: mockCollectorUser });
     });
 
-    it('renders schedules and filters by search', () => {
-      render(<SchedulesPage />);
+    it('renders schedules as responsive cards and filters by search', () => {
+      const { container } = render(<SchedulesPage />);
 
       expect(screen.getByText('Agendamentos')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+      expect(container.querySelector('table')).not.toBeInTheDocument();
 
       fireEvent.change(
         screen.getByPlaceholderText('Buscar por ponto, coletor, observações...'),
@@ -178,6 +179,17 @@ describe('SchedulesPage', () => {
       fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
 
       expect(screen.getAllByText('Novo Agendamento').length).toBeGreaterThan(0);
+    });
+
+    it('opens a prefilled schedule form when arriving from a collection point', async () => {
+      window.history.pushState({}, '', '/schedules?pointId=point-1');
+      render(<SchedulesPage />);
+
+      expect((await screen.findAllByText('Novo Agendamento')).length).toBeGreaterThan(1);
+      await waitFor(() => {
+        expect(screen.getByLabelText('Ponto de Coleta *')).toHaveValue('point-1');
+      });
+      window.history.pushState({}, '', '/schedules');
     });
 
     it('hides collector field for COLLECTOR role (only ADMIN can choose collector)', () => {
@@ -247,11 +259,40 @@ describe('SchedulesPage', () => {
       expect(screen.getByLabelText('Janela de Horário')).toBeInTheDocument();
     });
 
-    it('shows saleType and timeWindow columns in table for establishment', () => {
+    it('offers weekday-safe date selection, business-hour slots, and an oil type', () => {
       render(<SchedulesPage />);
+      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+
+      const startTime = screen.getByLabelText('Horário Início *');
+      expect(Array.from(startTime.querySelectorAll('option')).map((option) => option.value))
+        .toEqual(Array.from({ length: 11 }, (_, index) => `${String(index + 8).padStart(2, '0')}:00`));
+      expect(screen.getByLabelText('Tipo de Óleo *')).toHaveValue('vegetal');
+      expect(screen.getByRole('option', { name: 'Óleo vegetal' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Gordura animal' })).toBeInTheDocument();
+    });
+
+    it('rejects weekend dates in the schedule form', () => {
+      render(<SchedulesPage />);
+      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+
+      fireEvent.click(screen.getByLabelText('Selecionar data'));
+      const calendar = screen.getByRole('dialog', { name: 'Escolha uma data de segunda a sexta' });
+      const weekendButtons = Array.from(calendar.querySelectorAll('button[data-date]'))
+        .filter((button) => {
+          const date = new Date(`${button.getAttribute('data-date')}T12:00:00`);
+          return date.getDay() === 0 || date.getDay() === 6;
+        });
+
+      expect(weekendButtons.length).toBeGreaterThan(0);
+      expect(weekendButtons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    });
+
+    it('shows saleType and timeWindow details for establishment without a wide table', () => {
+      const { container } = render(<SchedulesPage />);
 
       expect(screen.getByText('Tipo')).toBeInTheDocument();
       expect(screen.getByText('Janela')).toBeInTheDocument();
+      expect(container.querySelector('table')).not.toBeInTheDocument();
     });
 
     it('does not show collector column in table for establishment', () => {
@@ -317,11 +358,12 @@ describe('SchedulesPage', () => {
       expect(screen.queryByText('Novo Agendamento')).not.toBeInTheDocument();
     });
 
-    it('still shows schedules table for ADMIN', () => {
-      render(<SchedulesPage />);
+    it('shows schedules without horizontal table scrolling for ADMIN', () => {
+      const { container } = render(<SchedulesPage />);
 
       expect(screen.getByText('Agendamentos')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+      expect(container.querySelector('table')).not.toBeInTheDocument();
     });
   });
 });

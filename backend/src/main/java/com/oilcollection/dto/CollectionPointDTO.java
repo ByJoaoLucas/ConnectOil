@@ -45,6 +45,8 @@ public class CollectionPointDTO {
     @DecimalMax(value = "180.0", message = "Longitude must be between -180 and 180")
     private BigDecimal longitude;
 
+    private Boolean locationConfirmed = false;
+
     private CollectionPoint.PointStatus status = CollectionPoint.PointStatus.ACTIVE;
 
     @Min(value = 1, message = "Capacity must be at least 1 liter")

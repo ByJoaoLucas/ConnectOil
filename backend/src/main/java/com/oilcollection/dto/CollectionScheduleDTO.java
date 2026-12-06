@@ -52,6 +52,9 @@ public class CollectionScheduleDTO {
 
     private String notes;
 
+    @Pattern(regexp = "vegetal|animal", message = "Oil type must be vegetal or animal")
+    private String oilType;
+
     // US02, US06 - Sale/Exchange type and time window
     private CollectionSchedule.SaleType saleType = CollectionSchedule.SaleType.SALE;
 
@@ -104,6 +107,7 @@ public class CollectionScheduleDTO {
         dto.setStatus(schedule.getStatus());
         dto.setEstimatedVolumeLiters(schedule.getEstimatedVolumeLiters());
         dto.setNotes(schedule.getNotes());
+        dto.setOilType(schedule.getOilType());
         dto.setSaleType(schedule.getSaleType());
         dto.setTimeWindow(schedule.getTimeWindow());
         dto.setBasePricePerLiter(schedule.getBasePricePerLiter());

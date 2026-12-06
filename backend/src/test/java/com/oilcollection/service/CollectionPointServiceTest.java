@@ -2,6 +2,7 @@ package com.oilcollection.service;
 
 import com.oilcollection.dto.CollectionPointDTO;
 import com.oilcollection.exception.BusinessException;
+import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.User;
@@ -36,6 +37,9 @@ class CollectionPointServiceTest {
 
     @Mock
     private AuditLogService auditLogService;
+
+    @Mock
+    private GoogleMapsGeocodingService geocodingService;
 
     @Mock
     private HttpServletRequest httpRequest;
@@ -98,6 +102,74 @@ class CollectionPointServiceTest {
         createRequest.setState("SP");
         createRequest.setCapacityLiters(500);
         createRequest.setCurrentVolumeLiters(0);
+    }
+
+    @Test
+    void createPoint_RequiresConfirmationForApproximateLocationThenSavesConfirmedCoordinates() {
+        GeocodingResult approximate = new GeocodingResult(
+                new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)),
+                "APPROXIMATE", "Rua Nova, São Paulo", false
+        );
+        when(geocodingService.geocodeWithPrecision(
+                "Rua Nova, 200", null, "São Paulo", "SP", null, "Brasil"
+        )).thenReturn(approximate);
+
+        assertThrows(LocationConfirmationRequiredException.class,
+                () -> pointService.createPoint(createRequest, testEstablishment, "127.0.0.1", "test-agent"));
+        verify(pointRepository, never()).save(any(CollectionPoint.class));
+
+        BigDecimal confirmedLatitude = BigDecimal.valueOf(-7.12);
+        BigDecimal confirmedLongitude = BigDecimal.valueOf(-34.82);
+        createRequest.setLatitude(confirmedLatitude);
+        createRequest.setLongitude(confirmedLongitude);
+        createRequest.setLocationConfirmed(true);
+        when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> {
+            CollectionPoint point = invocation.getArgument(0);
+            point.setId(UUID.randomUUID());
+            return point;
+        });
+
+        CollectionPointDTO result = pointService.createPoint(
+                createRequest, testEstablishment, "127.0.0.1", "test-agent"
+        );
+
+        assertEquals(confirmedLatitude, result.getLatitude());
+        assertEquals(confirmedLongitude, result.getLongitude());
+        verify(pointRepository).save(argThat(CollectionPoint::isLocationVerified));
+    }
+
+    @Test
+    void updatePoint_RequiresConfirmationForApproximateLocationThenSavesConfirmedCoordinates() {
+        testPoint.setLocationVerified(false);
+        GeocodingResult approximate = new GeocodingResult(
+                new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)),
+                "APPROXIMATE", "Rua Nova, São Paulo", false
+        );
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+        when(geocodingService.geocodeWithPrecision(
+                "Rua Nova, 200", null, "São Paulo", "SP", null, "Brasil"
+        )).thenReturn(approximate);
+
+        assertThrows(LocationConfirmationRequiredException.class,
+                () -> pointService.updatePoint(
+                        testPoint.getId(), createRequest, testEstablishment, "127.0.0.1", "test-agent"
+                ));
+        verify(pointRepository, never()).save(any(CollectionPoint.class));
+
+        BigDecimal confirmedLatitude = BigDecimal.valueOf(-7.12);
+        BigDecimal confirmedLongitude = BigDecimal.valueOf(-34.82);
+        createRequest.setLatitude(confirmedLatitude);
+        createRequest.setLongitude(confirmedLongitude);
+        createRequest.setLocationConfirmed(true);
+        when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CollectionPointDTO result = pointService.updatePoint(
+                testPoint.getId(), createRequest, testEstablishment, "127.0.0.1", "test-agent"
+        );
+
+        assertEquals(confirmedLatitude, result.getLatitude());
+        assertEquals(confirmedLongitude, result.getLongitude());
+        assertTrue(testPoint.isLocationVerified());
     }
 
     // ===== UPDATE VOLUME TESTS =====

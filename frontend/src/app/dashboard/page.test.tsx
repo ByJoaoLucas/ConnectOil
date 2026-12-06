@@ -180,31 +180,33 @@ describe('DashboardPage', () => {
       render(<DashboardPage />);
 
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
-      expect(screen.getByText('Pontos Atribuídos')).toBeInTheDocument();
-      expect(screen.getByText('Pontos Ativos')).toBeInTheDocument();
-      expect(screen.getByText('Pontos Cheios')).toBeInTheDocument();
       expect(screen.getByText('Agendamentos Hoje')).toBeInTheDocument();
+      expect(screen.getByText('Em Andamento')).toBeInTheDocument();
+      expect(screen.getByText('Concluídos')).toBeInTheDocument();
+      expect(screen.getByText('Volume no Mês')).toBeInTheDocument();
+      expect(screen.queryByText('Pontos Atribuídos')).not.toBeInTheDocument();
     });
 
     it('renders recent schedules and collection records for collector', () => {
-      render(<DashboardPage />);
+      const { container } = render(<DashboardPage />);
 
       expect(screen.getByText('Agendamentos disponíveis e atribuídos')).toBeInTheDocument();
       expect(screen.getByText('Minhas Últimas Coletas')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Pendente').length).toBeGreaterThan(0);
+      expect(container.querySelector('table')).not.toBeInTheDocument();
     });
 
     it('applies collector filters to schedules and records', () => {
       render(<DashboardPage />);
 
-      expect(screen.getByText('120')).toBeInTheDocument();
+      expect(screen.getAllByText(/120\s*L/).length).toBeGreaterThan(0);
     });
 
     it('confirms an assigned pending schedule with the correct API action', async () => {
       render(<DashboardPage />);
 
-      fireEvent.click(screen.getByRole('button', { name: /confirmar/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: /confirmar/i })[0]);
 
       const { schedulesApi } = require('@/lib/api');
       expect(schedulesApi.confirm).toHaveBeenCalledWith('schedule-1');
@@ -215,7 +217,7 @@ describe('DashboardPage', () => {
       mockDashboardSchedule.status = 'IN_PROGRESS';
       render(<DashboardPage />);
 
-      fireEvent.click(screen.getByRole('button', { name: /concluir/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: /concluir/i })[0]);
 
       expect(mockRouterPush).toHaveBeenCalledWith('/collector/complete/schedule-1');
     });
@@ -232,8 +234,9 @@ describe('DashboardPage', () => {
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
       expect(screen.getByText('Meus Pontos')).toBeInTheDocument();
       expect(screen.getByText('Pontos Ativos')).toBeInTheDocument();
-      expect(screen.getByText('Pontos Cheios')).toBeInTheDocument();
-      expect(screen.getByText('Agendamentos Hoje')).toBeInTheDocument();
+      expect(screen.getByText('Agendamentos Pendentes')).toBeInTheDocument();
+      expect(screen.getByText('Volume Este Mês')).toBeInTheDocument();
+      expect(screen.queryByText('Pontos Cheios')).not.toBeInTheDocument();
     });
 
     it('renders recent schedules and collection records for establishment', () => {

@@ -90,10 +90,11 @@ describe('RecordsPage', () => {
     });
 
     it('renders records and filters by search', () => {
-      render(<RecordsPage />);
+      const { container } = render(<RecordsPage />);
 
       expect(screen.getByText('Registros de Coleta')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+      expect(container.querySelector('table')).not.toBeInTheDocument();
 
       fireEvent.change(
         screen.getByPlaceholderText('Buscar por ponto, coletor, observações...'),
@@ -134,10 +135,11 @@ describe('RecordsPage', () => {
     });
 
     it('still shows records table for ADMIN', () => {
-      render(<RecordsPage />);
+      const { container } = render(<RecordsPage />);
 
       expect(screen.getByText('Registros de Coleta')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+      expect(container.querySelector('table')).not.toBeInTheDocument();
     });
   });
 });

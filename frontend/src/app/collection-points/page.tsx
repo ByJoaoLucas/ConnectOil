@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { collectionPointsApi } from '@/lib/api';
 import { CollectionPoint } from '@/types';
@@ -35,7 +36,22 @@ interface CollectionPointFormData {
   contactEmail?: string;
   operatingHours?: string;
   acceptedOilTypes?: string;
+  latitude?: number;
+  longitude?: number;
+  locationConfirmed?: boolean;
 }
+
+interface LocationCandidate {
+  latitude: number;
+  longitude: number;
+  granularity: string;
+  formattedAddress: string;
+}
+
+const BaseLocationConfirmationMap = dynamic(
+  () => import('@/components/BaseLocationConfirmationMap'),
+  { ssr: false },
+);
 
 const pointSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(150),
@@ -117,9 +133,41 @@ export default function CollectionPointsPage() {
   const [statusFilter, setStatusFilter] = useState<PointStatus | 'ALL'>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPoint, setEditingPoint] = useState<CollectionPoint | null>(null);
+  const [pendingPoint, setPendingPoint] = useState<{
+    id?: string;
+    data: CollectionPointFormData;
+  } | null>(null);
+  const [locationCandidate, setLocationCandidate] = useState<LocationCandidate | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const queryClient = useQueryClient();
 
   const pointsQueryKey = isEstablishment ? ['collectionPoints', 'my'] : ['collectionPoints'];
+
+  const handleMutationError = (error: any, action: 'create' | 'update', id?: string, data?: CollectionPointFormData) => {
+    const response = error.response?.data;
+    const latitude = Number(response?.latitude);
+    const longitude = Number(response?.longitude);
+    if (
+      response?.errorCode === 'LOCATION_CONFIRMATION_REQUIRED'
+      && Number.isFinite(latitude)
+      && Number.isFinite(longitude)
+      && data
+    ) {
+      setPendingPoint({ id, data });
+      setLocationCandidate({
+        latitude,
+        longitude,
+        granularity: response.granularity || 'APPROXIMATE',
+        formattedAddress: response.formattedAddress || '',
+      });
+      setSelectedLocation({ latitude, longitude });
+      return;
+    }
+
+    const validationErrors = response?.validationErrors;
+    const firstValidation = validationErrors ? Object.values(validationErrors)[0] : null;
+    toast.error(String(firstValidation || response?.message || `Erro ao ${action === 'create' ? 'criar' : 'atualizar'} ponto de coleta`));
+  };
 
   const { data: pointsData, isLoading } = useQuery({
     queryKey: pointsQueryKey,
@@ -143,12 +191,11 @@ export default function CollectionPointsPage() {
       queryClient.invalidateQueries({ queryKey: pointsQueryKey });
       toast.success('Ponto de coleta criado com sucesso!');
       setIsModalOpen(false);
+      setPendingPoint(null);
+      setLocationCandidate(null);
+      setSelectedLocation(null);
     },
-    onError: (error: any) => {
-      const validationErrors = error.response?.data?.validationErrors;
-      const firstValidation = validationErrors ? Object.values(validationErrors)[0] : null;
-      toast.error(String(firstValidation || error.response?.data?.message || 'Erro ao criar ponto de coleta'));
-    },
+    onError: (error: any, data: CollectionPointFormData) => handleMutationError(error, 'create', undefined, data),
   });
 
   const updateMutation = useMutation({
@@ -159,12 +206,12 @@ export default function CollectionPointsPage() {
       toast.success('Ponto de coleta atualizado com sucesso!');
       setIsModalOpen(false);
       setEditingPoint(null);
+      setPendingPoint(null);
+      setLocationCandidate(null);
+      setSelectedLocation(null);
     },
-    onError: (error: any) => {
-      const validationErrors = error.response?.data?.validationErrors;
-      const firstValidation = validationErrors ? Object.values(validationErrors)[0] : null;
-      toast.error(String(firstValidation || error.response?.data?.message || 'Erro ao atualizar ponto de coleta'));
-    },
+    onError: (error: any, variables: { id: string; data: CollectionPointFormData }) =>
+      handleMutationError(error, 'update', variables.id, variables.data),
   });
 
   const deleteMutation = useMutation({
@@ -184,6 +231,27 @@ export default function CollectionPointsPage() {
     } else {
       createMutation.mutate(data);
     }
+  };
+
+  const confirmLocation = () => {
+    if (!pendingPoint || !selectedLocation) return;
+    const data = {
+      ...pendingPoint.data,
+      latitude: selectedLocation.latitude,
+      longitude: selectedLocation.longitude,
+      locationConfirmed: true,
+    };
+    if (pendingPoint.id) {
+      updateMutation.mutate({ id: pendingPoint.id, data });
+    } else {
+      createMutation.mutate(data);
+    }
+  };
+
+  const closeLocationConfirmation = () => {
+    setPendingPoint(null);
+    setLocationCandidate(null);
+    setSelectedLocation(null);
   };
 
   const handleEdit = (point: CollectionPoint) => {
@@ -253,129 +321,124 @@ export default function CollectionPointsPage() {
         </div>
 
         <div className="card">
-          <div className="card-body p-0">
+          <div className="card-body min-w-0 p-4">
             {isLoading ? (
                 <div className="flex items-center justify-center h-64">
                   <div className="spinner w-8 h-8"></div>
                 </div>
+            ) : filteredPoints.length === 0 ? (
+              <div className="py-8 text-center text-gray-600">
+                <MapPin className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
+                <p className="text-lg font-medium">
+                  {isEstablishment
+                    ? 'Você ainda não possui pontos de coleta cadastrados'
+                    : 'Nenhum ponto de coleta encontrado'}
+                </p>
+                <p className="mt-1 text-base">
+                  {isEstablishment
+                    ? 'Cadastre seu primeiro ponto de coleta para começar a agendar coletas.'
+                    : 'Tente ajustar os filtros ou cadastre um novo ponto'}
+                </p>
+              </div>
             ) : (
-                <div className="table-container">
-                  <table className="table">
-                    <thead>
-                    <tr>
-                      <th>Nome</th>
-                      <th>Endereço</th>
-                      <th>Cidade/Estado</th>
-                      <th>Status</th>
-                      <th>Capacidade</th>
-                      <th>Volume Atual</th>
-                      <th>Coletor</th>
-                      <th className="text-right">Ações</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {filteredPoints.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="text-center py-12 text-gray-500">
-                            <MapPin className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                            <p className="text-lg">
-                              {isEstablishment
-                                  ? 'Você ainda não possui pontos de coleta cadastrados'
-                                  : 'Nenhum ponto de coleta encontrado'}
-                            </p>
-                            <p className="text-sm">
-                              {isEstablishment
-                                  ? 'Cadastre seu primeiro ponto de coleta para começar a agendar coletas.'
-                                  : 'Tente ajustar os filtros ou cadastre um novo ponto'}
-                            </p>
-                          </td>
-                        </tr>
-                    ) : (
-                        filteredPoints.map((point) => (
-                            <tr key={point.id}>
-                              <td>
-                                <div>
-                                  <p className="font-medium text-gray-900">{point.name}</p>
-                                  {point.description && (
-                                      <p className="text-sm text-gray-500 truncate max-w-xs">{point.description}</p>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="text-sm text-gray-600">{point.address}</td>
-                              <td className="text-sm text-gray-600">
-                                {point.city}/{point.state}
-                              </td>
-                              <td>
-                          <span className={`badge ${STATUS_COLORS[point.status as PointStatus]}`}>
-                            {STATUS_LABELS[point.status as PointStatus]}
-                          </span>
-                              </td>
-                              <td className="text-sm text-gray-600">
-                                {point.capacityLiters ? `${point.capacityLiters.toLocaleString('pt-BR')} L` : '-'}
-                              </td>
-                              <td>
-                                <div className="flex items-center space-x-2">
-                            <span className="text-sm font-medium text-gray-900">
-                              {point.currentVolumeLiters.toLocaleString('pt-BR')} L
-                            </span>
-                                  <div className="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
-                                    <div
-                                        className={`h-full rounded-full transition-all ${
-                                            point.fillPercentage >= 90
-                                                ? 'bg-red-500'
-                                                : point.fillPercentage >= 70
-                                                    ? 'bg-yellow-500'
-                                                    : 'bg-green-500'
-                                        }`}
-                                        style={{ width: `${Math.min(point.fillPercentage, 100)}%` }}
-                                    />
-                                  </div>
-                                  <span className="text-xs text-gray-500">{point.fillPercentage.toFixed(0)}%</span>
-                                </div>
-                              </td>
-                              <td className="text-sm text-gray-600">{point.collectorName || '-'}</td>
-                              <td className="text-right">
-                                <div className="flex items-center justify-end space-x-2">
-                                  <Link
-                                      href={`/collection-points/${point.id}`}
-                                      className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
-                                      title="Ver detalhes"
-                                  >
-                                    <MapPin className="w-5 h-5" />
-                                  </Link>
-                                  {!isEstablishment || (isEstablishment && point.status !== 'PENDING_APPROVAL') ? (
-                                      <button
-                                          onClick={() => handleEdit(point)}
-                                          className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
-                                          title="Editar"
-                                      >
-                                        <Edit className="w-5 h-5" />
-                                      </button>
-                                  ) : (
-                                      <button
-                                          className="p-2 rounded-lg text-gray-300 cursor-not-allowed"
-                                          title="Aguardando aprovação"
-                                          disabled
-                                      >
-                                        <Edit className="w-5 h-5" />
-                                      </button>
-                                  )}
-                                  {!isEstablishment && (
-                                      <button
-                                          onClick={() => handleDelete(point.id)}
-                                          className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50"
-                                          title="Excluir"
-                                      >
-                                        <Trash2 className="w-5 h-5" />
-                                      </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                        ))
-                    )}
-                    </tbody>
-                  </table>
+                <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                  {filteredPoints.map((point) => (
+                    <article key={point.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h2 className="break-words text-lg font-semibold text-gray-900">{point.name}</h2>
+                          {point.description && (
+                            <p className="mt-1 break-words text-base text-gray-600">{point.description}</p>
+                          )}
+                        </div>
+                        <span className={`badge shrink-0 ${STATUS_COLORS[point.status as PointStatus]}`}>
+                          {STATUS_LABELS[point.status as PointStatus]}
+                        </span>
+                      </div>
+                      <p className="mt-3 flex items-start gap-2 break-words text-base text-gray-700">
+                        <MapPin className="mt-1 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                        <span>{[point.address, point.neighborhood, `${point.city}/${point.state}`].filter(Boolean).join(', ')}</span>
+                      </p>
+                      <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
+                        <div>
+                          <dt className="text-gray-600">Capacidade</dt>
+                          <dd className="font-medium text-gray-900">
+                            {point.capacityLiters ? `${point.capacityLiters.toLocaleString('pt-BR')} L` : 'Não informada'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-gray-600">Volume atual</dt>
+                          <dd className="font-medium text-gray-900">
+                            {point.currentVolumeLiters.toLocaleString('pt-BR')} L ({point.fillPercentage.toFixed(0)}%)
+                          </dd>
+                        </div>
+                        <div className="col-span-2" aria-label={`Ocupação do ponto: ${point.fillPercentage.toFixed(0)}%`}>
+                          <div
+                            role="progressbar"
+                            aria-label="Ocupação do ponto"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={Math.min(point.fillPercentage, 100)}
+                            className="h-2 overflow-hidden rounded-full bg-gray-200"
+                          >
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                point.fillPercentage >= 90
+                                  ? 'bg-red-500'
+                                  : point.fillPercentage >= 70
+                                    ? 'bg-yellow-500'
+                                    : 'bg-green-500'
+                              }`}
+                              style={{ width: `${Math.min(point.fillPercentage, 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="text-gray-600">Coletor</dt>
+                          <dd className="break-words font-medium text-gray-900">{point.collectorName || 'Não atribuído'}</dd>
+                        </div>
+                      </dl>
+                      <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+                        <Link
+                          href={`/collection-points/${point.id}`}
+                          className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                        >
+                          <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Detalhes
+                        </Link>
+                        {!isEstablishment || point.status !== 'PENDING_APPROVAL' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(point)}
+                            className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                          >
+                            <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Editar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-outline min-h-11 flex-1 cursor-not-allowed text-sm opacity-60 sm:flex-none"
+                            title="Aguardando aprovação"
+                            disabled
+                          >
+                            <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Aguardando aprovação
+                          </button>
+                        )}
+                        {!isEstablishment && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(point.id)}
+                            className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Excluir
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ))}
                 </div>
             )}
           </div>
@@ -406,6 +469,65 @@ export default function CollectionPointsPage() {
                 />
               </div>
             </div>
+        )}
+        {locationCandidate && selectedLocation && (
+          <div
+            className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-point-location-title"
+          >
+            <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-5 shadow-2xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 id="confirm-point-location-title" className="text-lg font-semibold text-gray-900">
+                    Confirme a localização do ponto
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-600">
+                    O endereço foi encontrado apenas de forma aproximada. Clique no mapa para marcar o ponto correto.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fechar confirmação de localização"
+                  className="rounded p-1 text-gray-500 hover:bg-gray-100"
+                  onClick={closeLocationConfirmation}
+                >
+                  <XCircle className="h-5 w-5" />
+                </button>
+              </div>
+              {locationCandidate.formattedAddress && (
+                <p className="mt-3 text-sm text-gray-700">
+                  Sugestão do Google: {locationCandidate.formattedAddress}
+                </p>
+              )}
+              <div className="mt-4">
+                <BaseLocationConfirmationMap
+                  candidate={locationCandidate}
+                  selected={selectedLocation}
+                  onSelect={setSelectedLocation}
+                />
+              </div>
+              <p className="mt-2 text-xs text-gray-500">
+                Marcador amarelo: sugestão do Google. Marcador azul: localização escolhida. Precisão: {locationCandidate.granularity}.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-end gap-3">
+                <button type="button" className="btn-outline" onClick={closeLocationConfirmation}>
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={createMutation.isPending || updateMutation.isPending}
+                  onClick={confirmLocation}
+                >
+                  {createMutation.isPending || updateMutation.isPending
+                    ? 'Salvando...'
+                    : 'Confirmar localização e salvar'}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
   );

@@ -83,7 +83,7 @@ type EstablishmentForm = z.infer<typeof establishmentSchema>;
 type RegisterForm = CollectorForm | EstablishmentForm;
 
 const BaseLocationConfirmationMap = dynamic(
-  () => import('./BaseLocationConfirmationMap'),
+  () => import('@/components/BaseLocationConfirmationMap'),
   { ssr: false },
 );
 

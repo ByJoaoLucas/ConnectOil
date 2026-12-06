@@ -351,119 +351,93 @@ export default function RecordsPage() {
       </div>
 
       <div className="card">
-        <div className="card-body p-0">
+        <div className="card-body min-w-0 p-4">
           {recordsLoading ? (
             <div className="flex items-center justify-center h-64">
               <div className="spinner w-8 h-8"></div>
             </div>
+          ) : filteredRecords.length === 0 ? (
+            <div className="py-8 text-center text-gray-600">
+              <Package className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
+              <p className="text-lg font-medium">Nenhum registro encontrado</p>
+              <p className="mt-1 text-base">Tente ajustar os filtros ou cadastre um novo registro</p>
+            </div>
           ) : (
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Ponto de Coleta</th>
-                    <th>Coletor</th>
-                    <th>Data/Hora</th>
-                    <th>Volume (L)</th>
-                    <th>Tipo de Óleo</th>
-                    <th>Qualidade</th>
-                    <th>Status</th>
-                    <th>Verificado</th>
-                    <th className="text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRecords.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="text-center py-12 text-gray-500">
-                        <Package className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                        <p className="text-lg">Nenhum registro encontrado</p>
-                        <p className="text-sm">Tente ajustar os filtros ou cadastre um novo registro</p>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredRecords.map((record: CollectionRecord) => (
-                      <tr key={record.id}>
-                        <td>
-                          <div>
-                            <p className="font-medium text-gray-900">{record.collectionPointName}</p>
-                          </div>
-                        </td>
-                        <td className="text-sm text-gray-600">{record.collectorName}</td>
-                        <td>{format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}</td>
-                        <td className="font-medium">{record.volumeCollectedLiters.toLocaleString('pt-BR')}</td>
-                        <td className="capitalize text-sm text-gray-600">{record.oilType || '-'}</td>
-                        <td>
-                          {record.qualityRating ? (
-                            <div className="flex items-center space-x-1">
-                              {[1, 2, 3, 4, 5].map((star) => (
-                                <span
-                                  key={star}
-                                  className={`text-lg ${
-                                    star <= (record.qualityRating || 0) ? 'text-yellow-400' : 'text-gray-300'
-                                  }`}
-                                >
-                                  ★
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            '-'
-                          )}
-                        </td>
-                        <td>
-                          <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                            {record.verifiedByManager ? 'Verificado' : 'Pendente'}
+            <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+              {filteredRecords.map((record: CollectionRecord) => (
+                <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                    <h2 className="min-w-0 break-words text-lg font-semibold text-gray-900">
+                      {record.collectionPointName}
+                    </h2>
+                    <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
+                      {record.verifiedByManager ? 'Verificado' : 'Pendente'}
+                    </span>
+                  </div>
+                  <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
+                    <div>
+                      <dt className="text-gray-600">Coletor</dt>
+                      <dd className="break-words font-medium text-gray-900">{record.collectorName || 'Não informado'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-600">Data e hora</dt>
+                      <dd className="break-words font-medium text-gray-900">
+                        {format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-600">Volume</dt>
+                      <dd className="font-medium text-gray-900">{record.volumeCollectedLiters.toLocaleString('pt-BR')} L</dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-600">Tipo de óleo</dt>
+                      <dd className="break-words font-medium capitalize text-gray-900">{record.oilType || 'Não informado'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-600">Qualidade</dt>
+                      <dd>
+                        {record.qualityRating ? (
+                          <span className="font-medium text-gray-900" aria-label={`Qualidade ${record.qualityRating} de 5`}>
+                            <span className="text-yellow-500" aria-hidden="true">{'★'.repeat(record.qualityRating)}</span>
+                            <span className="text-gray-300" aria-hidden="true">{'★'.repeat(5 - record.qualityRating)}</span>
+                            <span className="ml-1">{record.qualityRating}/5</span>
                           </span>
-                        </td>
-                        <td>
-                          <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                            {record.verifiedByManager ? 'Sim' : 'Não'}
-                          </span>
-                        </td>
-                        <td className="text-right">
-                          <div className="flex items-center justify-end space-x-2">
-                            <Link
-                              href={`/records/${record.id}`}
-                              className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
-                              title="Ver detalhes"
-                            >
-                              <Eye className="w-5 h-5" />
-                            </Link>
-                            {!record.establishmentConfirmed && !record.scheduleCompleted && (
-                              <button
-                                onClick={() => handleEdit(record)}
-                                className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
-                                title="Editar"
-                              >
-                                <Edit className="w-5 h-5" />
-                              </button>
-                            )}
-                            {!record.verifiedByManager && (
-                              <button
-                                onClick={() => handleVerify(record)}
-                                className="p-2 rounded-lg text-green-500 hover:text-green-700 hover:bg-green-50"
-                                title="Verificar"
-                              >
-                                <CheckCircle className="w-5 h-5" />
-                              </button>
-                            )}
-                            {!record.establishmentConfirmed && !record.scheduleCompleted && (
-                              <button
-                                onClick={() => handleDelete(record.id)}
-                                className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50"
-                                title="Excluir"
-                              >
-                                <Trash2 className="w-5 h-5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                        ) : (
+                          <span className="text-gray-700">Não avaliada</span>
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-600">Verificação</dt>
+                      <dd className="font-medium text-gray-900">{record.verifiedByManager ? 'Sim' : 'Não'}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+                    <Link href={`/records/${record.id}`} className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
+                      <Eye className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Detalhes
+                    </Link>
+                    {!record.establishmentConfirmed && !record.scheduleCompleted && (
+                      <button type="button" onClick={() => handleEdit(record)} className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
+                        <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Editar
+                      </button>
+                    )}
+                    {!record.verifiedByManager && (
+                      <button type="button" onClick={() => handleVerify(record)} className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none">
+                        <CheckCircle className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Verificar
+                      </button>
+                    )}
+                    {!record.establishmentConfirmed && !record.scheduleCompleted && (
+                      <button type="button" onClick={() => handleDelete(record.id)} className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none">
+                        <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Excluir
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </div>

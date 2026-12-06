@@ -3,6 +3,7 @@ package com.oilcollection.service;
 import com.oilcollection.dto.UserDTO;
 import com.oilcollection.dto.ProfileUpdateDTO;
 import com.oilcollection.exception.BusinessException;
+import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.UserRepository;
@@ -222,8 +223,11 @@ class UserServiceTest {
         request.setBaseLocationState("pb");
         request.setBaseLocationZipCode("58000000");
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(geocodingService.geocode("Rua Base, 123", "João Pessoa", "PB", "58000000", "Brasil"))
-                .thenReturn(new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)));
+        when(geocodingService.geocodeWithPrecision("Rua Base, 123", "João Pessoa", "PB", "58000000", "Brasil"))
+                .thenReturn(new GeocodingResult(
+                        new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)),
+                        "ROOFTOP", "Rua Base, 123, João Pessoa", true
+                ));
         when(userRepository.save(testUser)).thenReturn(testUser);
 
         UserDTO result = userService.updateOwnProfile(request, testUser, "127.0.0.1", "test-agent");
@@ -233,6 +237,39 @@ class UserServiceTest {
         assertEquals(BigDecimal.valueOf(-7.1), result.getBaseLocationLatitude());
         verify(auditLogService).logUpdate(eq("USER"), eq(testUser.getId()), eq(testUser), anyString(),
                 anyString(), eq("127.0.0.1"), eq("test-agent"));
+    }
+
+    @Test
+    void updateOwnProfile_RequiresConfirmationForApproximateBaseLocation() {
+        ProfileUpdateDTO request = new ProfileUpdateDTO();
+        request.setName("Coletor Atualizado");
+        request.setEmail(testUser.getEmail());
+        request.setBaseLocationAddress("Rua Base, 123");
+        request.setBaseLocationCity("João Pessoa");
+        request.setBaseLocationState("PB");
+        GeocodingResult approximate = new GeocodingResult(
+                new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)),
+                "APPROXIMATE", "Rua Base, João Pessoa", false
+        );
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(geocodingService.geocodeWithPrecision("Rua Base, 123", "João Pessoa", "PB", null, "Brasil"))
+                .thenReturn(approximate);
+
+        assertThrows(LocationConfirmationRequiredException.class,
+                () -> userService.updateOwnProfile(request, testUser, "127.0.0.1", "test-agent"));
+        verify(userRepository, never()).save(any(User.class));
+
+        BigDecimal confirmedLatitude = BigDecimal.valueOf(-7.12);
+        BigDecimal confirmedLongitude = BigDecimal.valueOf(-34.82);
+        request.setBaseLocationConfirmed(true);
+        request.setConfirmedBaseLocationLatitude(confirmedLatitude);
+        request.setConfirmedBaseLocationLongitude(confirmedLongitude);
+        when(userRepository.save(testUser)).thenReturn(testUser);
+
+        userService.updateOwnProfile(request, testUser, "127.0.0.1", "test-agent");
+
+        assertEquals(confirmedLatitude, testUser.getBaseLocationLatitude());
+        assertEquals(confirmedLongitude, testUser.getBaseLocationLongitude());
     }
 
     @Test

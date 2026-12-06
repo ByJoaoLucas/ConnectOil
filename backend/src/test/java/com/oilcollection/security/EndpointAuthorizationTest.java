@@ -7,7 +7,10 @@ import com.oilcollection.controller.CollectorCoverageController;
 import com.oilcollection.controller.ExchangeItemController;
 import com.oilcollection.controller.IncidentController;
 import com.oilcollection.controller.SystemConfigController;
+import com.oilcollection.controller.UserController;
 import com.oilcollection.dto.CollectionScheduleDTO;
+import com.oilcollection.dto.ProfileUpdateDTO;
+import com.oilcollection.dto.UserDTO;
 import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.CollectionPointRepository;
@@ -18,6 +21,7 @@ import com.oilcollection.service.CollectorCoverageService;
 import com.oilcollection.service.ExchangeItemService;
 import com.oilcollection.service.IncidentService;
 import com.oilcollection.service.SystemConfigService;
+import com.oilcollection.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +50,7 @@ import static java.lang.annotation.ElementType.METHOD;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,7 +64,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         IncidentController.class,
         ExchangeItemController.class,
         SystemConfigController.class,
-        CollectorCoverageController.class
+        CollectorCoverageController.class,
+        UserController.class
 })
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class EndpointAuthorizationTest {
@@ -120,6 +126,9 @@ class EndpointAuthorizationTest {
 
     @MockBean
     private CollectorCoverageService collectorCoverageService;
+
+    @MockBean
+    private UserService userService;
 
     private static User mockUser(User.UserRole role) {
         return mock(User.class, invocation -> switch (invocation.getMethod().getName()) {
@@ -359,5 +368,39 @@ class EndpointAuthorizationTest {
         mockMvc.perform(put("/api/schedules/{id}/cancel", UUID.randomUUID())
                         .param("reason", "Imprevisto"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockOilUser(role = User.UserRole.COLLECTOR)
+    void collectorCanUpdateOwnProfile() throws Exception {
+        when(userService.updateOwnProfile(
+                any(ProfileUpdateDTO.class), any(User.class), any(), any()
+        )).thenReturn(new UserDTO());
+
+        String body = """
+                {
+                  "name": "Coletor Teste",
+                  "email": "collector@example.com",
+                  "baseLocationAddress": "Rua Teste, 123",
+                  "baseLocationCity": "João Pessoa",
+                  "baseLocationState": "PB"
+                }
+                """;
+
+        mockMvc.perform(put("/api/users/me")
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isOk());
+
+        verify(userService).updateOwnProfile(
+                any(ProfileUpdateDTO.class), any(User.class), any(), any()
+        );
+    }
+
+    @Test
+    @WithMockOilUser(role = User.UserRole.COLLECTOR)
+    void collectorCannotAccessAdminUserList() throws Exception {
+        mockMvc.perform(get("/api/users/list"))
+                .andExpect(status().isForbidden());
     }
 }

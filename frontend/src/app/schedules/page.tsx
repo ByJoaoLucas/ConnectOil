@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { schedulesApi, collectionPointsApi, usersApi, dashboardApi } from '@/lib/api';
@@ -49,8 +49,14 @@ interface ScheduleFormData {
   notes?: string;
   estimatedVolumeLiters?: number;
   saleType: SaleType;
+  oilType: 'vegetal' | 'animal';
   timeWindow?: string;
 }
+
+const SCHEDULE_HOURS = Array.from({ length: 11 }, (_, index) => {
+  const hour = String(index + 8).padStart(2, '0');
+  return `${hour}:00`;
+});
 
 const TIME_WINDOWS = [
   { value: 'MORNING', label: 'Manhã (08:00-12:00)' },
@@ -67,11 +73,36 @@ function getLocalDateString(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-// Helper para obter hora local no formato HH:MM
-function getLocalTimeString(date: Date = new Date()): string {
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+function isWeekendDate(dateString: string): boolean {
+  if (!dateString) return false;
+  const [year, month, day] = dateString.split('-').map(Number);
+  const dayOfWeek = new Date(year, month - 1, day, 12).getDay();
+  return dayOfWeek === 0 || dayOfWeek === 6;
+}
+
+function getDefaultScheduleDate(): string {
+  const date = new Date();
+  if (date.getHours() >= 18) date.setDate(date.getDate() + 1);
+  while (date.getDay() === 0 || date.getDay() === 6) {
+    date.setDate(date.getDate() + 1);
+  }
+  return getLocalDateString(date);
+}
+
+function getDefaultStartTime(dateString: string): string {
+  if (dateString !== getLocalDateString()) return '08:00';
+  return SCHEDULE_HOURS.find((time) => Number(time.slice(0, 2)) > new Date().getHours()) || '08:00';
+}
+
+function getCalendarDays(month: Date): Date[] {
+  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
+  const mondayOffset = (firstDay.getDay() + 6) % 7;
+  const calendarStart = new Date(month.getFullYear(), month.getMonth(), 1 - mondayOffset);
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(calendarStart);
+    date.setDate(calendarStart.getDate() + index);
+    return date;
+  });
 }
 
 // Validação: data/hora não podem ser no passado
@@ -88,11 +119,23 @@ const scheduleSchema = z.object({
   collectorId: z.string().uuid('Selecione um coletor válido').optional().or(z.literal('')),
   scheduledDate: z.string().min(1, 'Data é obrigatória'),
   startTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Horário inválido (HH:MM)'),
-  endTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Horário inválido (HH:MM)').optional(),
+  endTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Horário inválido (HH:MM)').optional().or(z.literal('')),
   notes: z.string().max(500).optional(),
   estimatedVolumeLiters: z.number().min(1).max(9999999).optional(),
   saleType: z.enum(['SALE', 'EXCHANGE']),
+  oilType: z.enum(['vegetal', 'animal']),
   timeWindow: z.string().optional(),
+}).refine((data) => !isWeekendDate(data.scheduledDate), {
+  message: 'Agendamentos são permitidos somente de segunda a sexta-feira.',
+  path: ['scheduledDate'],
+}).refine((data) => SCHEDULE_HOURS.includes(data.startTime), {
+  message: 'Escolha um horário entre 08:00 e 18:00.',
+  path: ['startTime'],
+}).refine((data) => !data.endTime || (
+  SCHEDULE_HOURS.includes(data.endTime) && data.endTime > data.startTime
+), {
+  message: 'O horário de fim deve ser posterior ao início e até 18:00.',
+  path: ['endTime'],
 }).refine((data) => !isDateTimeInPast(data.scheduledDate, data.startTime), {
   message: 'Não é possível criar um agendamento para uma data ou horário no passado.',
   path: ['scheduledDate'],
@@ -133,6 +176,7 @@ export default function SchedulesPage() {
   const [dateFilter, setDateFilter] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<CollectionSchedule | null>(null);
+  const [preselectedCollectionPointId, setPreselectedCollectionPointId] = useState('');
   const [cancelScheduleId, setCancelScheduleId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const queryClient = useQueryClient();
@@ -177,6 +221,14 @@ export default function SchedulesPage() {
   const points = pointsData?.data || [];
   const collectors = collectorsData?.data || [];
 
+  useEffect(() => {
+    const pointId = new URLSearchParams(window.location.search).get('pointId');
+    if (pointId) {
+      setPreselectedCollectionPointId(pointId);
+      setIsModalOpen(true);
+    }
+  }, []);
+
   const filteredSchedules = schedules.filter((schedule: CollectionSchedule) => {
     const matchesSearch =
       schedule.collectionPointName?.toLowerCase().includes(search.toLowerCase()) ||
@@ -196,6 +248,7 @@ export default function SchedulesPage() {
       queryClient.invalidateQueries({ queryKey: schedulesQueryKey });
       toast.success('Agendamento criado com sucesso!');
       setIsModalOpen(false);
+      setPreselectedCollectionPointId('');
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || 'Erro ao criar agendamento');
@@ -285,8 +338,9 @@ export default function SchedulesPage() {
   });
 
   const handleSubmit = (data: ScheduleFormData) => {
+    const normalizedData = { ...data, endTime: data.endTime || undefined };
     // For ESTABLISHMENT, ensure collectorId is not sent
-    const payload = isEstablishment ? { ...data, collectorId: undefined } : data;
+    const payload = isEstablishment ? { ...normalizedData, collectorId: undefined } : normalizedData;
     if (editingSchedule) {
       updateMutation.mutate({ id: editingSchedule.id, data: payload });
     } else {
@@ -343,6 +397,12 @@ export default function SchedulesPage() {
   const openCreateModal = () => {
     setEditingSchedule(null);
     setIsModalOpen(true);
+  };
+
+  const closeScheduleModal = () => {
+    setIsModalOpen(false);
+    setEditingSchedule(null);
+    setPreselectedCollectionPointId('');
   };
 
   const getTimeWindowLabel = (value: string | undefined) => {
@@ -441,103 +501,107 @@ export default function SchedulesPage() {
       </div>
 
       <div className="card">
-        <div className="card-body p-0">
+        <div className="card-body min-w-0 p-4">
           {schedulesLoading ? (
             <div className="flex items-center justify-center h-64">
               <div className="spinner w-8 h-8"></div>
             </div>
+          ) : filteredSchedules.length === 0 ? (
+            <div className="py-8 text-center text-gray-600">
+              <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
+              <p className="text-lg font-medium">Nenhum agendamento encontrado</p>
+              <p className="mt-1 text-base">
+                {isEstablishment
+                  ? 'Você ainda não possui agendamentos. Cadastre um novo agendamento para seus pontos.'
+                  : 'Tente ajustar os filtros ou cadastre um novo agendamento'}
+              </p>
+            </div>
           ) : (
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Ponto de Coleta</th>
-                    {!isEstablishment && <th>Coletor</th>}
-                    <th>Data</th>
-                    <th>Horário</th>
-                    <th>Status</th>
-                    {isEstablishment && <th>Tipo</th>}
-                    {isEstablishment && <th>Janela</th>}
-                    <th>Volume Estimado</th>
-                    <th>Observações</th>
-                    <th className="text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredSchedules.length === 0 ? (
-                    <tr>
-                      <td colSpan={isEstablishment ? 9 : 8} className="text-center py-12 text-gray-500">
-                        <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                        <p className="text-lg">Nenhum agendamento encontrado</p>
-                        <p className="text-sm">
-                          {isEstablishment
-                            ? 'Você ainda não possui agendamentos. Cadastre um novo agendamento para seus pontos.'
-                            : 'Tente ajustar os filtros ou cadastre um novo agendamento'}
-                        </p>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredSchedules.map((schedule: CollectionSchedule) => (
-                      <tr key={schedule.id}>
-                        <td>
-                          <div>
-                            <p className="font-medium text-gray-900">{schedule.collectionPointName}</p>
-                          </div>
-                        </td>
-                        {!isEstablishment && (
-                          <td className="text-sm text-gray-600">{schedule.collectorName || 'Não atribuído'}</td>
+            <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+              {filteredSchedules.map((schedule: CollectionSchedule) => (
+                <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                    <h2 className="min-w-0 break-words text-lg font-semibold text-gray-900">
+                      {schedule.collectionPointName}
+                    </h2>
+                    <span className={`badge shrink-0 ${SCHEDULE_STATUS_COLORS[schedule.status as ScheduleStatus]}`}>
+                      {SCHEDULE_STATUS_LABELS[schedule.status as ScheduleStatus]}
+                    </span>
+                  </div>
+                  <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
+                    {!isEstablishment && (
+                      <div className="col-span-2 sm:col-span-1">
+                        <dt className="text-gray-600">Coletor</dt>
+                        <dd className="break-words font-medium text-gray-900">{schedule.collectorName || 'Não atribuído'}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="text-gray-600">Data</dt>
+                      <dd className="font-medium text-gray-900">
+                        {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
+                      </dd>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {schedule.isToday && <span className="badge-info">Hoje</span>}
+                        {schedule.isOverdue && !['COMPLETED', 'CANCELLED'].includes(schedule.status) && (
+                          <span className="badge-danger">Atrasado</span>
                         )}
-                        <td>
-                          {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
-                          {schedule.isToday && (
-                            <span className="ml-2 badge-info">Hoje</span>
-                          )}
-                          {schedule.isOverdue && schedule.status !== 'COMPLETED' && schedule.status !== 'CANCELLED' && (
-                            <span className="ml-2 badge-danger">Atrasado</span>
-                          )}
-                        </td>
-                        <td>{schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}</td>
-                        <td>
-                          <span className={`badge ${SCHEDULE_STATUS_COLORS[schedule.status as ScheduleStatus]}`}>
-                            {SCHEDULE_STATUS_LABELS[schedule.status as ScheduleStatus]}
+                      </div>
+                    </div>
+                    <div>
+                      <dt className="text-gray-600">Horário</dt>
+                      <dd className="font-medium text-gray-900">
+                        {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
+                      </dd>
+                    </div>
+                    {isEstablishment && schedule.saleType && (
+                      <div>
+                        <dt className="text-gray-600">Tipo</dt>
+                        <dd>
+                          <span className={`badge ${schedule.saleType === 'SALE' ? 'bg-green-100 text-green-800' : 'bg-purple-100 text-purple-800'}`}>
+                            {schedule.saleType === 'SALE' ? 'Venda' : 'Troca'}
                           </span>
-                        </td>
-                        {isEstablishment && (
-                          <td>
-                            {schedule.saleType && (
-                              <span className={`badge ${schedule.saleType === 'SALE' ? 'bg-green-100 text-green-800' : 'bg-purple-100 text-purple-800'}`}>
-                                {schedule.saleType === 'SALE' ? 'Venda' : 'Troca'}
-                              </span>
-                            )}
-                          </td>
-                        )}
-                        {isEstablishment && (
-                          <td className="text-sm text-gray-600">{getTimeWindowLabel(schedule.timeWindow)}</td>
-                        )}
-                        <td className="text-sm text-gray-600">
-                          {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : '-'}
-                        </td>
-                        <td className="text-sm text-gray-500 max-w-xs truncate">{schedule.notes || '-'}</td>
-                        <td className="text-right">
-                          <div className="flex items-center justify-end space-x-2">
-                            <Link
-                              href={`/schedules/${schedule.id}`}
-                              className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
-                              title="Ver detalhes"
-                            >
-                              <Calendar className="w-5 h-5" />
-                            </Link>
+                        </dd>
+                      </div>
+                    )}
+                    {isEstablishment && (
+                      <div>
+                        <dt className="text-gray-600">Janela</dt>
+                        <dd className="break-words font-medium text-gray-900">{getTimeWindowLabel(schedule.timeWindow)}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="text-gray-600">Volume estimado</dt>
+                      <dd className="font-medium text-gray-900">
+                        {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-gray-600">Observações</dt>
+                      <dd className="break-words text-gray-900">{schedule.notes || 'Nenhuma observação'}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+                    <Link
+                      href={`/schedules/${schedule.id}`}
+                      className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                      title="Ver detalhes"
+                    >
+                      <Calendar className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Detalhes
+                    </Link>
                             {/* Botão "Aceitar Coleta" para COLLECTOR em agendamentos PENDING sem coletor */}
                             {isCollector &&
                               schedule.status === 'PENDING' &&
                               !schedule.collectorId &&
                               (
                                 <button
+                                  type="button"
                                   onClick={() => handleAccept(schedule.id)}
-                                  className="p-2 rounded-lg text-green-600 hover:text-green-800 hover:bg-green-50"
+                                  className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
                                   title="Aceitar Coleta"
                                 >
-                                  <CheckCircle2 className="w-5 h-5" />
+                                  <CheckCircle2 className="mr-2 h-4 w-4" />
+                                  Aceitar coleta
                                 </button>
                               )}
                             {/* Botão Confirmar: apenas ADMIN ou COLLECTOR dono do agendamento */}
@@ -545,88 +609,96 @@ export default function SchedulesPage() {
                               schedule.collectorId &&
                               (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
                                 <button
+                                  type="button"
                                   onClick={() => handleConfirm(schedule.id)}
-                                  className="p-2 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50"
+                                  className="btn-outline min-h-11 flex-1 text-sm text-blue-700 hover:bg-blue-50 sm:flex-none"
                                   title="Confirmar"
                                 >
-                                  <CheckCircle className="w-5 h-5" />
+                                  <CheckCircle className="mr-2 h-4 w-4" />
+                                  Confirmar
                                 </button>
                               )}
                             {/* Botão Iniciar Deslocamento: ADMIN ou COLLECTOR dono - para status CONFIRMED ou ASSIGNED (Atribuída) */}
                             {(schedule.status === 'CONFIRMED' || schedule.status === 'ASSIGNED') &&
                               (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
                                 <button
+                                  type="button"
                                   onClick={() => handleStart(schedule.id)}
-                                  className="p-2 rounded-lg text-yellow-500 hover:text-yellow-700 hover:bg-yellow-50"
+                                  className="btn-outline min-h-11 flex-1 text-sm text-yellow-700 hover:bg-yellow-50 sm:flex-none"
                                   title="Iniciar Deslocamento (A caminho)"
                                 >
-                                  <Truck className="w-5 h-5" />
+                                  <Truck className="mr-2 h-4 w-4" />
+                                  Iniciar deslocamento
                                 </button>
                               )}
                             {/* Botão Concluir Coleta: ADMIN ou COLLECTOR dono - para status IN_PROGRESS (A caminho) */}
                             {schedule.status === 'IN_PROGRESS' &&
                               (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
                                 <button
+                                  type="button"
                                   onClick={() => handleComplete(schedule.id)}
-                                  className="p-2 rounded-lg text-green-500 hover:text-green-700 hover:bg-green-50"
+                                  className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
                                   title="Concluir Coleta"
                                 >
-                                  <CheckCircle className="w-5 h-5" />
+                                  <CheckCircle className="mr-2 h-4 w-4" />
+                                  Concluir coleta
                                 </button>
                               )}
                             {/* Botão Cancelar: todos podem cancelar conforme regras de negócio */}
                             {['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(schedule.status) && (
                               <button
+                                type="button"
                                 onClick={() => handleCancel(schedule.id)}
-                                className="p-2 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50"
+                                className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none"
                                 title="Cancelar"
                               >
-                                <XCircle className="w-5 h-5" />
+                                <XCircle className="mr-2 h-4 w-4" />
+                                Cancelar
                               </button>
                             )}
                             {/* Botão Editar: apenas ADMIN */}
                             {isAdmin && (
                               <button
+                                type="button"
                                 onClick={() => handleEdit(schedule)}
-                                className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+                                className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
                                 title="Editar"
                                 disabled={['COMPLETED', 'CANCELLED'].includes(schedule.status)}
                               >
-                                <Edit className="w-5 h-5" />
+                                <Edit className="mr-2 h-4 w-4" />
+                                Editar
                               </button>
                             )}
                             {/* Botão Excluir: apenas ADMIN */}
                             {isAdmin && (
                               <button
+                                type="button"
                                 onClick={() => handleDelete(schedule.id)}
-                                className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50"
+                                className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none"
                                 title="Excluir"
                                 disabled={schedule.status === 'COMPLETED'}
                               >
-                                <Trash2 className="w-5 h-5" />
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Excluir
                               </button>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </div>
       </div>
 
       {isModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
+        <div className="modal-overlay" onClick={closeScheduleModal}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="text-lg font-semibold text-gray-900">
                 {editingSchedule ? 'Editar Agendamento' : 'Novo Agendamento'}
               </h3>
               <button
-                onClick={() => setIsModalOpen(false)}
+                onClick={closeScheduleModal}
                 className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100"
               >
                 <XCircle className="w-5 h-5" />
@@ -637,14 +709,11 @@ export default function SchedulesPage() {
               points={points}
               collectors={collectors}
               onSubmit={handleSubmit}
-              onClose={() => {
-                setIsModalOpen(false);
-                setEditingSchedule(null);
-              }}
+              onClose={closeScheduleModal}
               isLoading={createMutation.isPending || updateMutation.isPending}
               isEstablishment={isEstablishment}
               isAdmin={isAdmin}
-              isEditing={!!editingSchedule}
+              initialCollectionPointId={preselectedCollectionPointId}
             />
           </div>
         </div>
@@ -730,7 +799,7 @@ function ScheduleForm({
   isLoading,
   isEstablishment,
   isAdmin,
-  isEditing,
+  initialCollectionPointId,
 }: {
   initialData: CollectionSchedule | null;
   points: CollectionPoint[];
@@ -740,19 +809,28 @@ function ScheduleForm({
   isLoading: boolean;
   isEstablishment: boolean;
   isAdmin: boolean;
-  isEditing: boolean;
+  initialCollectionPointId: string;
 }) {
-  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<ScheduleFormData>({
+  const initialDate = initialData
+    ? String(initialData.scheduledDate).slice(0, 10)
+    : getDefaultScheduleDate();
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [visibleMonth, setVisibleMonth] = useState(() => {
+    const [year, month] = initialDate.split('-').map(Number);
+    return new Date(year, month - 1, 1);
+  });
+  const { register, handleSubmit, setValue, watch, clearErrors, formState: { errors } } = useForm<ScheduleFormData>({
     resolver: zodResolver(scheduleSchema),
     defaultValues: {
       collectionPointId: '',
       collectorId: '',
-      scheduledDate: getLocalDateString(),
-      startTime: getLocalTimeString(new Date(Date.now() + 60 * 60 * 1000)), // Próxima hora cheia
-      endTime: getLocalTimeString(new Date(Date.now() + 2 * 60 * 60 * 1000)),
+      scheduledDate: getDefaultScheduleDate(),
+      startTime: getDefaultStartTime(getDefaultScheduleDate()),
+      endTime: '',
       notes: '',
       estimatedVolumeLiters: undefined,
       saleType: 'SALE',
+      oilType: 'vegetal',
       timeWindow: '',
     },
   });
@@ -767,14 +845,27 @@ function ScheduleForm({
     setValue('notes', initialData.notes || '');
     setValue('estimatedVolumeLiters', initialData.estimatedVolumeLiters);
     setValue('saleType', initialData.saleType || 'SALE');
+    setValue('oilType', initialData.oilType || 'vegetal');
     setValue('timeWindow', initialData.timeWindow || '');
   }
+
+  useEffect(() => {
+    if (!initialData && initialCollectionPointId) {
+      setValue('collectionPointId', initialCollectionPointId);
+    }
+  }, [initialCollectionPointId, initialData, setValue]);
 
   const activePoints = points.filter(p => p.status === 'ACTIVE');
   const activeCollectors = collectors.filter(c => c.isActive);
 
   const watchedSaleType = watch('saleType');
   const watchedTimeWindow = watch('timeWindow');
+  const selectedDate = watch('scheduledDate');
+  const calendarDays = getCalendarDays(visibleMonth);
+  const today = getLocalDateString();
+  const canShowPreviousMonth = visibleMonth.getFullYear() > new Date().getFullYear()
+    || (visibleMonth.getFullYear() === new Date().getFullYear()
+      && visibleMonth.getMonth() > new Date().getMonth());
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="modal-body space-y-4 p-6 max-h-[70vh] overflow-y-auto">
@@ -808,31 +899,107 @@ function ScheduleForm({
         )}
 
         <div>
-          <label htmlFor="scheduledDate" className="label">Data *</label>
+          <label htmlFor="scheduledDatePicker" className="label">Data *</label>
+          <input id="scheduledDate" type="hidden" {...register('scheduledDate')} />
           <input
-            id="scheduledDate"
-            type="date"
-            {...register('scheduledDate')}
-            className={`input ${errors.scheduledDate ? 'input-error' : ''}`}
-            min={isEditing || isAdmin ? undefined : getLocalDateString()}
+            id="scheduledDatePicker"
+            type="text"
+            readOnly
+            value={selectedDate ? format(parseLocalDate(selectedDate), 'EEEE, dd/MM/yyyy', { locale: ptBR }) : ''}
+            onClick={() => setIsCalendarOpen((open) => !open)}
+            aria-label="Selecionar data"
+            role="combobox"
+            aria-haspopup="dialog"
+            aria-expanded={isCalendarOpen}
+            aria-controls="schedule-date-calendar"
+            className={`input cursor-pointer ${errors.scheduledDate ? 'input-error' : ''}`}
           />
+          {isCalendarOpen && (
+            <div id="schedule-date-calendar" role="dialog" aria-label="Escolha uma data de segunda a sexta" className="mt-2 rounded-lg border border-gray-200 bg-white p-3 shadow-lg">
+              <div className="mb-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  aria-label="Mês anterior"
+                  disabled={!canShowPreviousMonth}
+                  onClick={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1))}
+                  className="rounded px-2 py-1 disabled:opacity-40"
+                >
+                  ‹
+                </button>
+                <span className="font-medium capitalize">{format(visibleMonth, 'MMMM yyyy', { locale: ptBR })}</span>
+                <button
+                  type="button"
+                  aria-label="Próximo mês"
+                  onClick={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1))}
+                  className="rounded px-2 py-1"
+                >
+                  ›
+                </button>
+              </div>
+              <div className="grid grid-cols-7 gap-1 text-center text-xs text-gray-500">
+                {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((day) => (
+                  <span key={day} className="py-1">{day}</span>
+                ))}
+                {calendarDays.map((date) => {
+                  const dateValue = getLocalDateString(date);
+                  const disabled = dateValue < today
+                    || isWeekendDate(dateValue)
+                    || date.getMonth() !== visibleMonth.getMonth();
+                  return (
+                    <button
+                      key={dateValue}
+                      type="button"
+                      data-date={dateValue}
+                      aria-label={format(date, 'EEEE, dd/MM/yyyy', { locale: ptBR })}
+                      aria-pressed={dateValue === selectedDate}
+                      disabled={disabled}
+                      onClick={() => {
+                        setValue('scheduledDate', dateValue, { shouldDirty: true, shouldValidate: true });
+                        clearErrors('scheduledDate');
+                        setIsCalendarOpen(false);
+                      }}
+                      className={`rounded py-1 ${
+                        dateValue === selectedDate ? 'bg-primary-600 text-white' : 'hover:bg-gray-100'
+                      } disabled:cursor-not-allowed disabled:text-gray-300`}
+                    >
+                      {date.getDate()}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {errors.scheduledDate && <p className="error-message">{errors.scheduledDate.message}</p>}
         </div>
 
         <div>
           <label htmlFor="startTime" className="label">Horário Início *</label>
-          <input
+          <select
             id="startTime"
-            type="time"
             {...register('startTime')}
             className={`input ${errors.startTime ? 'input-error' : ''}`}
-          />
+          >
+            {SCHEDULE_HOURS.map((time) => <option key={time} value={time}>{time}</option>)}
+          </select>
           {errors.startTime && <p className="error-message">{errors.startTime.message}</p>}
         </div>
 
         <div>
           <label htmlFor="endTime" className="label">Horário Fim</label>
-          <input id="endTime" type="time" {...register('endTime')} className="input" />
+          <select id="endTime" {...register('endTime')} className="input">
+            <option value="">Não informado</option>
+            {SCHEDULE_HOURS.map((time) => <option key={time} value={time}>{time}</option>)}
+          </select>
+          {errors.endTime && <p className="error-message">{errors.endTime.message}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="oilType" className="label">Tipo de Óleo *</label>
+          <select id="oilType" {...register('oilType')} className={`input ${errors.oilType ? 'input-error' : ''}`}>
+            <option value="vegetal">Óleo vegetal</option>
+            <option value="animal">Gordura animal</option>
+          </select>
+          {errors.oilType && <p className="error-message">{errors.oilType.message}</p>}
         </div>
 
         {isEstablishment && (

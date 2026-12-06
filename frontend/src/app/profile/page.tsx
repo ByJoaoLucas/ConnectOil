@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/lib/api';
 import { User as UserType, UserRole } from '@/types';
@@ -52,6 +53,18 @@ const profileSchema = z.object({
   baseLocationZipCode: z.string().optional(),
 });
 
+const BaseLocationConfirmationMap = dynamic(
+  () => import('@/components/BaseLocationConfirmationMap'),
+  { ssr: false },
+);
+
+interface LocationCandidate {
+  latitude: number;
+  longitude: number;
+  granularity: string;
+  formattedAddress: string;
+}
+
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Senha atual é obrigatória'),
   newPassword: z.string().min(6, 'Nova senha deve ter pelo menos 6 caracteres'),
@@ -69,6 +82,13 @@ export default function ProfilePage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [pendingProfile, setPendingProfile] = useState<ProfileFormData | null>(null);
+  const [locationCandidate, setLocationCandidate] = useState<LocationCandidate | null>(null);
+  const [isConfirmingLocation, setIsConfirmingLocation] = useState(false);
+  const [selectedBaseLocation, setSelectedBaseLocation] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmation !== 'EXCLUIR') return;
@@ -134,8 +154,54 @@ export default function ProfilePage() {
       updateUser(response.data);
       toast.success('Perfil atualizado com sucesso!');
     } catch (error: any) {
+      const response = error.response?.data;
+      const latitude = Number(response?.latitude);
+      const longitude = Number(response?.longitude);
+      if (
+        response?.errorCode === 'LOCATION_CONFIRMATION_REQUIRED'
+        && Number.isFinite(latitude)
+        && Number.isFinite(longitude)
+      ) {
+        setPendingProfile(data);
+        setLocationCandidate({
+          latitude,
+          longitude,
+          granularity: response.granularity || 'APPROXIMATE',
+          formattedAddress: response.formattedAddress || '',
+        });
+        setSelectedBaseLocation({ latitude, longitude });
+        return;
+      }
       toast.error(error.response?.data?.message || 'Erro ao atualizar perfil');
     }
+  };
+
+  const confirmBaseLocation = async () => {
+    if (!pendingProfile || !selectedBaseLocation) return;
+    setIsConfirmingLocation(true);
+    try {
+      const response = await authApi.updateProfile({
+        ...pendingProfile,
+        confirmedBaseLocationLatitude: selectedBaseLocation.latitude,
+        confirmedBaseLocationLongitude: selectedBaseLocation.longitude,
+        baseLocationConfirmed: true,
+      });
+      updateUser(response.data);
+      setPendingProfile(null);
+      setLocationCandidate(null);
+      setSelectedBaseLocation(null);
+      toast.success('Perfil atualizado com sucesso!');
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Erro ao atualizar perfil');
+    } finally {
+      setIsConfirmingLocation(false);
+    }
+  };
+
+  const closeLocationConfirmation = () => {
+    setPendingProfile(null);
+    setLocationCandidate(null);
+    setSelectedBaseLocation(null);
   };
 
   const handlePasswordSubmit = async (data: PasswordFormData) => {
@@ -544,6 +610,69 @@ export default function ProfilePage() {
               >
                 <Trash2 className="w-4 h-4 mr-2" />
                 Excluir definitivamente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {locationCandidate && selectedBaseLocation && (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-base-location-title"
+        >
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="confirm-base-location-title" className="text-lg font-semibold text-gray-900">
+                  Confirme sua localização-base
+                </h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  O endereço foi encontrado apenas de forma aproximada. Clique no mapa para marcar o ponto correto.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar confirmação de localização"
+                className="rounded p-1 text-gray-500 hover:bg-gray-100"
+                disabled={isConfirmingLocation}
+                onClick={closeLocationConfirmation}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {locationCandidate.formattedAddress && (
+              <p className="mt-3 text-sm text-gray-700">
+                Sugestão do Google: {locationCandidate.formattedAddress}
+              </p>
+            )}
+            <div className="mt-4">
+              <BaseLocationConfirmationMap
+                candidate={locationCandidate}
+                selected={selectedBaseLocation}
+                onSelect={setSelectedBaseLocation}
+              />
+            </div>
+            <p className="mt-2 text-xs text-gray-500">
+              Marcador amarelo: sugestão do Google. Marcador azul: localização escolhida. Precisão: {locationCandidate.granularity}.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-3">
+              <button
+                type="button"
+                className="btn-outline"
+                disabled={isConfirmingLocation}
+                onClick={closeLocationConfirmation}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={isConfirmingLocation}
+                onClick={confirmBaseLocation}
+              >
+                {isConfirmingLocation ? 'Salvando...' : 'Confirmar localização e salvar'}
               </button>
             </div>
           </div>

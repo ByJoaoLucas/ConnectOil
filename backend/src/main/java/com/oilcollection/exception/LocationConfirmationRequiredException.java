@@ -13,7 +13,7 @@ public class LocationConfirmationRequiredException extends RuntimeException {
     private final String formattedAddress;
 
     public LocationConfirmationRequiredException(GeocodingResult result) {
-        super("Confirme no mapa a localização-base sugerida para continuar o cadastro.");
+        super("Confirme no mapa a localização sugerida para continuar.");
         this.latitude = result.coordinate().latitude();
         this.longitude = result.coordinate().longitude();
         this.granularity = result.granularity();

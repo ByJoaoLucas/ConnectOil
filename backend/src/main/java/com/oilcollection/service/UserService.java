@@ -3,6 +3,7 @@ package com.oilcollection.service;
 import com.oilcollection.dto.UserDTO;
 import com.oilcollection.dto.ProfileUpdateDTO;
 import com.oilcollection.exception.BusinessException;
+import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.UserRepository;
@@ -221,9 +222,18 @@ public class UserService {
                     || !Objects.equals(user.getBaseLocationState(), state)
                     || !Objects.equals(user.getBaseLocationZipCode(), zipCode);
             if (locationChanged || user.getBaseLocationLatitude() == null || user.getBaseLocationLongitude() == null) {
-                var coordinates = geocodingService.geocode(address, city, state, zipCode, "Brasil");
-                user.setBaseLocationLatitude(coordinates.latitude());
-                user.setBaseLocationLongitude(coordinates.longitude());
+                var result = geocodingService.geocodeWithPrecision(address, city, state, zipCode, "Brasil");
+                if (result.precise()) {
+                    user.setBaseLocationLatitude(result.coordinate().latitude());
+                    user.setBaseLocationLongitude(result.coordinate().longitude());
+                } else if (Boolean.TRUE.equals(request.getBaseLocationConfirmed())
+                        && request.getConfirmedBaseLocationLatitude() != null
+                        && request.getConfirmedBaseLocationLongitude() != null) {
+                    user.setBaseLocationLatitude(request.getConfirmedBaseLocationLatitude());
+                    user.setBaseLocationLongitude(request.getConfirmedBaseLocationLongitude());
+                } else {
+                    throw new LocationConfirmationRequiredException(result);
+                }
             }
             user.setBaseLocationAddress(address);
             user.setBaseLocationCity(city);

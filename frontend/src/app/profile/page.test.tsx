@@ -6,6 +6,8 @@ import { AuthProvider } from '@/contexts/AuthContext';
 const updateUserMock = jest.fn();
 const deleteAccountMock = jest.fn();
 const logoutMock = jest.fn();
+const mockUpdateProfile = jest.fn();
+let mockUserRole = 'ESTABLISHMENT';
 
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -15,7 +17,7 @@ jest.mock('@/contexts/AuthContext', () => ({
       email: 'joao@example.com',
       phoneNumber: '(11) 99999-9999',
       cpf: '12345678901',
-      role: 'ESTABLISHMENT',
+      role: mockUserRole,
       isActive: true,
       createdAt: '2024-01-01T00:00:00.000Z',
     },
@@ -24,6 +26,18 @@ jest.mock('@/contexts/AuthContext', () => ({
     logout: logoutMock,
   }),
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+jest.mock('@/lib/api', () => ({
+  authApi: {
+    updateProfile: (...args: unknown[]) => mockUpdateProfile(...args),
+    changePassword: jest.fn(),
+  },
+}));
+
+jest.mock('next/dynamic', () => ({
+  __esModule: true,
+  default: () => () => null,
 }));
 
 jest.mock('next/link', () => ({
@@ -42,6 +56,8 @@ describe('ProfilePage', () => {
     updateUserMock.mockReset();
     deleteAccountMock.mockReset();
     logoutMock.mockReset();
+    mockUpdateProfile.mockReset();
+    mockUserRole = 'ESTABLISHMENT';
   });
 
   const renderProfile = () => {
@@ -154,5 +170,46 @@ describe('ProfilePage', () => {
     fireEvent.click(screen.getByText('Segurança'));
     expect(screen.getByText(/Senha Atual/)).toBeInTheDocument();
     expect(screen.getByText(/Confirmar Nova Senha/)).toBeInTheDocument();
+  });
+
+  it('lets a collector confirm an approximate base location on the map', async () => {
+    mockUserRole = 'COLLECTOR';
+    mockUpdateProfile
+      .mockRejectedValueOnce({
+        response: {
+          data: {
+            errorCode: 'LOCATION_CONFIRMATION_REQUIRED',
+            latitude: -7.1,
+            longitude: -34.8,
+            granularity: 'APPROXIMATE',
+            formattedAddress: 'Rua Base, João Pessoa',
+          },
+        },
+      })
+      .mockResolvedValueOnce({ data: { id: '1', role: 'COLLECTOR' } });
+    renderProfile();
+
+    fireEvent.change(screen.getByPlaceholderText('Rua das Flores, 123'), {
+      target: { value: 'Rua Base, 123' },
+    });
+    fireEvent.change(screen.getByText('Cidade *').parentElement!.querySelector('input')!, {
+      target: { value: 'João Pessoa' },
+    });
+    fireEvent.change(screen.getByText('Estado (UF) *').parentElement!.querySelector('input')!, {
+      target: { value: 'PB' },
+    });
+    fireEvent.click(screen.getByText('Salvar Alterações'));
+
+    expect(await screen.findByText('Confirme sua localização-base')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Confirmar localização e salvar'));
+
+    await waitFor(() => {
+      expect(mockUpdateProfile).toHaveBeenCalledTimes(2);
+      expect(mockUpdateProfile.mock.calls[1][0]).toMatchObject({
+        baseLocationConfirmed: true,
+        confirmedBaseLocationLatitude: -7.1,
+        confirmedBaseLocationLongitude: -34.8,
+      });
+    });
   });
 });

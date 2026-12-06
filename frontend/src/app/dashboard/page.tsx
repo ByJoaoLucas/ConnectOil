@@ -11,16 +11,11 @@ import {
   MapPin,
   Calendar,
   Package,
-  TrendingUp,
-  AlertCircle,
   Clock,
   CheckCircle,
-  XCircle,
   Users,
   Building2,
   Truck,
-  Star,
-  Target,
   Play,
   CheckCheck,
   RefreshCw,
@@ -47,15 +42,15 @@ interface StatsCardProps {
 function StatsCard({ title, value, icon, color, bgColor, trend, secondary }: StatsCardProps) {
   return (
     <div className="card">
-      <div className="card-body">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-500">{title}</p>
-            <p className="text-3xl font-bold text-gray-900 mt-1">{value}</p>
+      <div className="card-body p-4 sm:p-6">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-base font-medium text-gray-600">{title}</p>
+            <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">{value}</p>
             {trend && <p className="text-sm text-green-600 mt-1">{trend}</p>}
             {secondary && <p className="text-sm text-gray-500 mt-1">{secondary}</p>}
           </div>
-          <div className={`p-3 rounded-xl ${bgColor}`}>
+          <div className={`shrink-0 rounded-xl p-2 sm:p-3 ${bgColor}`}>
             <div className={`${color}`}>{icon}</div>
           </div>
         </div>
@@ -183,70 +178,50 @@ function RecentSchedules({
           {userRole === 'COLLECTOR' ? 'Agendamentos disponíveis e atribuídos' : 'Próximos Agendamentos'}
         </h3>
       </div>
-      <div className="card-body p-0">
-        <div className="table-container">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Ponto de Coleta</th>
-                <th>Data</th>
-                <th>Horário</th>
-                <th>Status</th>
-                {userRole === 'COLLECTOR' && <th className="text-right">Ações</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {schedules.length === 0 ? (
-                <tr>
-                  <td colSpan={userRole === 'COLLECTOR' ? 5 : 4} className="text-center py-8 text-gray-500">
-                    Nenhum agendamento encontrado
-                  </td>
-                </tr>
-              ) : (
-                schedules.slice(0, 5).map((schedule) => {
-                  const statusConfig = getStatusConfig(schedule);
-                  const showAction = userRole === 'COLLECTOR' && statusConfig.action &&
-                    ['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status);
-                  const actionPending = confirmMutation.isPending || acceptMutation.isPending
-                    || startMutation.isPending || arriveMutation.isPending;
-                  return (
-                    <tr key={schedule.id}>
-                      <td className="font-medium text-gray-900">{schedule.collectionPointName}</td>
-                      <td>
-                        {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
-                        {schedule.isToday && (
-                          <span className="ml-2 badge-info">Hoje</span>
-                        )}
-                      </td>
-                      <td>{schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}</td>
-                      <td>
-                        <span className={`badge ${statusConfig.className}`}>
-                          {statusConfig.label}
-                        </span>
-                      </td>
-                      {userRole === 'COLLECTOR' && (
-                        <td className="text-right">
-                          {showAction && (
-                            <button
-                              onClick={() => handleScheduleAction(schedule.id, statusConfig.action!)}
-                              className="btn btn-primary btn-sm"
-                              disabled={!hasBaseLocation || actionPending}
-                              title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
-                            >
-                              {getActionIcon(statusConfig.action)} {statusConfig.action}
-                            </button>
-                          )}
-                          {!showAction && statusConfig.action && (
-                            <span className="text-gray-400 text-sm">—</span>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+      <div className="card-body p-4">
+        <div className="space-y-3">
+          {schedules.length === 0 ? (
+            <p className="py-6 text-center text-base text-gray-600">Nenhum agendamento encontrado</p>
+          ) : schedules.slice(0, 5).map((schedule) => {
+            const statusConfig = getStatusConfig(schedule);
+            const showAction = userRole === 'COLLECTOR' && statusConfig.action
+              && ['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status);
+            const actionPending = confirmMutation.isPending || acceptMutation.isPending
+              || startMutation.isPending || arriveMutation.isPending;
+            return (
+              <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+                <div className="flex min-w-0 items-start justify-between gap-2">
+                  <p className="min-w-0 break-words text-base font-semibold text-gray-900">{schedule.collectionPointName}</p>
+                  <span className={`badge shrink-0 ${statusConfig.className}`}>{statusConfig.label}</span>
+                </div>
+                <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <dt className="text-sm text-gray-600">Data</dt>
+                    <dd className="mt-0.5 break-words font-medium text-gray-900">
+                      {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
+                      {schedule.isToday && <span className="ml-2 badge-info">Hoje</span>}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-gray-600">Horário</dt>
+                    <dd className="mt-0.5 break-words font-medium text-gray-900">
+                      {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
+                    </dd>
+                  </div>
+                </dl>
+                {showAction && (
+                  <button
+                    onClick={() => handleScheduleAction(schedule.id, statusConfig.action!)}
+                    className="btn btn-primary mt-4 min-h-11 w-full"
+                    disabled={!hasBaseLocation || actionPending}
+                    title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
+                  >
+                    {getActionIcon(statusConfig.action)} {statusConfig.action}
+                  </button>
+                )}
+              </article>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -261,42 +236,37 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
           {userRole === 'COLLECTOR' ? 'Minhas Últimas Coletas' : 'Últimas Coletas'}
         </h3>
       </div>
-      <div className="card-body p-0">
-        <div className="table-container">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Ponto de Coleta</th>
-                {userRole !== 'ESTABLISHMENT' && <th>Coletor</th>}
-                <th>Volume (L)</th>
-                <th>Data</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {records.length === 0 ? (
-                <tr>
-                  <td colSpan={userRole === 'ESTABLISHMENT' ? 4 : 5} className="text-center py-8 text-gray-500">
-                    Nenhum registro encontrado
-                  </td>
-                </tr>
-              ) : (
-                records.slice(0, 5).map((record) => (
-                  <tr key={record.id}>
-                    <td className="font-medium text-gray-900">{record.collectionPointName}</td>
-                    {userRole !== 'ESTABLISHMENT' && <td>{record.collectorName}</td>}
-                    <td>{record.volumeCollectedLiters.toLocaleString('pt-BR')}</td>
-                    <td>{format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}</td>
-                    <td>
-                      <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                        {record.verifiedByManager ? 'Verificado' : 'Pendente'}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      <div className="card-body p-4">
+        <div className="space-y-3">
+          {records.length === 0 ? (
+            <p className="py-6 text-center text-base text-gray-600">Nenhum registro encontrado</p>
+          ) : records.slice(0, 5).map((record) => (
+            <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+              <p className="break-words text-base font-semibold text-gray-900">{record.collectionPointName}</p>
+              <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-sm">
+                {userRole !== 'ESTABLISHMENT' && (
+                  <div className="col-span-2">
+                    <dt className="text-sm text-gray-600">Coletor</dt>
+                    <dd className="break-words font-medium text-gray-900">{record.collectorName}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-sm text-gray-600">Volume</dt>
+                  <dd className="font-medium text-gray-900">{record.volumeCollectedLiters.toLocaleString('pt-BR')} L</dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-gray-600">Data</dt>
+                  <dd className="break-words font-medium text-gray-900">{format(new Date(record.collectionDate), 'dd/MM/yyyy', { locale: ptBR })}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-sm text-gray-600">Verificação</dt>
+                  <dd><span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
+                    {record.verifiedByManager ? 'Verificado' : 'Pendente'}
+                  </span></dd>
+                </div>
+              </dl>
+            </article>
+          ))}
         </div>
       </div>
     </div>
@@ -349,234 +319,71 @@ function AdminStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
 
 function EstablishmentStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-gray-900">Meu Estabelecimento</h2>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Meus Pontos"
-          value={stats.totalPoints}
-          icon={<MapPin className="w-6 h-6" />}
-          color="text-primary-600"
-          bgColor="bg-primary-100"
-        />
-        <StatsCard
-          title="Pontos Ativos"
-          value={stats.activePoints}
-          icon={<CheckCircle className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatsCard
-          title="Pontos Cheios"
-          value={stats.fullPoints}
-          icon={<AlertCircle className="w-6 h-6" />}
-          color="text-red-600"
-          bgColor="bg-red-100"
-        />
-        <StatsCard
-          title="Agendamentos Hoje"
-          value={stats.todaySchedules}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Agendamentos Pendentes"
-          value={stats.pendingSchedules}
-          icon={<Clock className="w-6 h-6" />}
-          color="text-yellow-600"
-          bgColor="bg-yellow-100"
-        />
-        <StatsCard
-          title="Total Coletas"
-          value={stats.totalRecords}
-          icon={<Package className="w-6 h-6" />}
-          color="text-indigo-600"
-          bgColor="bg-indigo-100"
-        />
-        <StatsCard
-          title="Coletas Este Mês"
-          value={stats.monthRecords}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-        <StatsCard
-          title="Volume Total"
-          value={`${(stats.totalVolume || 0).toLocaleString('pt-BR')} L`}
-          icon={<TrendingUp className="w-6 h-6" />}
-          color="text-purple-600"
-          bgColor="bg-purple-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Volume Este Mês"
-          value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
-          icon={<TrendingUp className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatsCard
-          title="Pendentes Verificação"
-          value={stats.pendingVerification}
-          icon={<XCircle className="w-6 h-6" />}
-          color="text-orange-600"
-          bgColor="bg-orange-100"
-        />
-        <StatsCard
-          title="Total Agendamentos"
-          value={stats.totalSchedules}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-teal-600"
-          bgColor="bg-teal-100"
-        />
-        <StatsCard
-          title="Status"
-          value="Ativo"
-          icon={<CheckCircle className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-      </div>
-    </div>
+    <section aria-label="Resumo do estabelecimento" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatsCard
+        title="Meus Pontos"
+        value={stats.totalPoints}
+        icon={<MapPin className="w-6 h-6" />}
+        color="text-primary-600"
+        bgColor="bg-primary-100"
+      />
+      <StatsCard
+        title="Pontos Ativos"
+        value={stats.activePoints}
+        icon={<CheckCircle className="w-6 h-6" />}
+        color="text-green-600"
+        bgColor="bg-green-100"
+      />
+      <StatsCard
+        title="Agendamentos Pendentes"
+        value={stats.pendingSchedules}
+        icon={<Clock className="w-6 h-6" />}
+        color="text-yellow-600"
+        bgColor="bg-yellow-100"
+      />
+      <StatsCard
+        title="Volume Este Mês"
+        value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
+        icon={<Package className="w-6 h-6" />}
+        color="text-purple-600"
+        bgColor="bg-purple-100"
+      />
+    </section>
   );
 }
 
 function CollectorStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-gray-900">Meu Painel de Coletor</h2>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Pontos Atribuídos"
-          value={stats.totalPoints}
-          icon={<MapPin className="w-6 h-6" />}
-          color="text-primary-600"
-          bgColor="bg-primary-100"
-        />
-        <StatsCard
-          title="Pontos Ativos"
-          value={stats.activePoints}
-          icon={<CheckCircle className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatsCard
-          title="Pontos Cheios"
-          value={stats.fullPoints}
-          icon={<AlertCircle className="w-6 h-6" />}
-          color="text-red-600"
-          bgColor="bg-red-100"
-        />
-        <StatsCard
-          title="Agendamentos Hoje"
-          value={stats.todaySchedules}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Em Andamento"
-          value={stats.inProgressSchedules}
-          icon={<Truck className="w-6 h-6" />}
-          color="text-orange-600"
-          bgColor="bg-orange-100"
-        />
-        <StatsCard
-          title="Pendentes"
-          value={stats.pendingSchedules}
-          icon={<Clock className="w-6 h-6" />}
-          color="text-yellow-600"
-          bgColor="bg-yellow-100"
-        />
-        <StatsCard
-          title="Concluídos"
-          value={stats.completedSchedules}
-          icon={<CheckCircle className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatsCard
-          title="Total Agendamentos"
-          value={stats.totalSchedules}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-indigo-600"
-          bgColor="bg-indigo-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Total Coletas"
-          value={stats.totalRecords}
-          icon={<Package className="w-6 h-6" />}
-          color="text-purple-600"
-          bgColor="bg-purple-100"
-        />
-        <StatsCard
-          title="Coletas Este Mês"
-          value={stats.monthRecords}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-        <StatsCard
-          title="Volume Total"
-          value={`${(stats.totalVolume || 0).toLocaleString('pt-BR')} L`}
-          icon={<TrendingUp className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatsCard
-          title="Volume Este Mês"
-          value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
-          icon={<Package className="w-6 h-6" />}
-          color="text-teal-600"
-          bgColor="bg-teal-100"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Qualidade Média"
-          value={(stats.avgQuality || 0).toFixed(1)}
-          icon={<Star className="w-6 h-6" />}
-          color="text-yellow-600"
-          bgColor="bg-yellow-100"
-        />
-        <StatsCard
-          title="Pendentes Verificação"
-          value={stats.pendingVerification}
-          icon={<XCircle className="w-6 h-6" />}
-          color="text-orange-600"
-          bgColor="bg-orange-100"
-        />
-        <StatsCard
-          title="Performance"
-          value={`${stats.avgQuality >= 4 ? 'Excelente' : stats.avgQuality >= 3 ? 'Boa' : 'Regular'}`}
-          icon={<Target className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-        <StatsCard
-          title="Status"
-          value="Ativo"
-          icon={<CheckCircle className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-      </div>
-    </div>
+    <section aria-label="Resumo do coletor" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatsCard
+        title="Agendamentos Hoje"
+        value={stats.todaySchedules}
+        icon={<Calendar className="w-6 h-6" />}
+        color="text-blue-600"
+        bgColor="bg-blue-100"
+      />
+      <StatsCard
+        title="Em Andamento"
+        value={stats.inProgressSchedules}
+        icon={<Truck className="w-6 h-6" />}
+        color="text-orange-600"
+        bgColor="bg-orange-100"
+      />
+      <StatsCard
+        title="Concluídos"
+        value={stats.completedSchedules}
+        icon={<CheckCircle className="w-6 h-6" />}
+        color="text-green-600"
+        bgColor="bg-green-100"
+      />
+      <StatsCard
+        title="Volume no Mês"
+        value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
+        icon={<Package className="w-6 h-6" />}
+        color="text-teal-600"
+        bgColor="bg-teal-100"
+      />
+    </section>
   );
 }
 
@@ -627,7 +434,7 @@ export default function DashboardPage() {
   if (statsLoading) {
     return (
       <div className="space-y-6">
-        <div className="page-header">
+        <div className="page-header min-w-0">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="page-title">Dashboard</h1>
@@ -655,7 +462,7 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="page-title">Dashboard</h1>
-            <p className="page-subtitle">
+            <p className="page-subtitle break-words">
               {user?.role === 'ADMIN' ? 'Visão geral do sistema de coleta de óleo' :
                user?.role === 'ESTABLISHMENT' ? 'Estatísticas do seu estabelecimento' :
                'Seu painel de coletas e agendamentos'}
@@ -683,7 +490,7 @@ export default function DashboardPage() {
       )}
 
       {user?.role !== 'ADMIN' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 xl:gap-6">
           <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} hasBaseLocation={hasBaseLocation} />
           <RecentRecords records={userRecords} userRole={user?.role || ''} />
         </div>

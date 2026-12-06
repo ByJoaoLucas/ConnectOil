@@ -92,9 +92,10 @@ describe('CollectorDashboardPage', () => {
   });
 
   it('shows available schedules and accepts one after confirmation', () => {
-    render(<CollectorDashboardPage />);
+    const { container } = render(<CollectorDashboardPage />);
 
     expect(screen.getByText(/João Pessoa\/PB/)).toBeInTheDocument();
+    expect(container.querySelector('table')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /aceitar coleta/i }));
 
     expect(window.confirm).toHaveBeenCalledWith('Aceitar esta coleta?');
@@ -218,6 +219,8 @@ describe('CollectorDashboardPage', () => {
                 longitude: -34.9,
                 status: 'ACTIVE',
                 distanceKm: 7.8,
+                currentVolumeLiters: 0,
+                capacityLiters: 1000,
               },
             ],
           },
@@ -247,6 +250,56 @@ describe('CollectorDashboardPage', () => {
       'href',
       expect.stringContaining('google.com/maps/search'),
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Ver informações de Ponto sem agendamento' }));
+    expect(screen.getByRole('link', { name: 'Agendar coleta neste ponto' })).toHaveAttribute(
+      'href',
+      '/schedules?pointId=point-3',
+    );
+  });
+
+  it('lets the collector open nearby point details and accept its scheduled collection', () => {
+    mockUseQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
+      if (queryKey[0] === 'collectorSchedules') {
+        return { data: { data: [availableSchedule] }, isLoading: false, refetch: jest.fn(), error: null };
+      }
+      if (queryKey[0] === 'collectorPoints') {
+        return {
+          data: {
+            data: [{
+              id: 'point-1',
+              name: 'Posto Central',
+              establishmentName: 'Restaurante Central',
+              address: 'Rua A, 10',
+              neighborhood: 'Centro',
+              city: 'João Pessoa',
+              state: 'PB',
+              status: 'ACTIVE',
+              distanceKm: 2.4,
+              currentVolumeLiters: 250,
+              capacityLiters: 1000,
+              acceptedOilTypes: '["vegetal","animal"]',
+              operatingHours: '{"segunda":"08:00-18:00"}',
+            }],
+          },
+          isLoading: false,
+        };
+      }
+      return { data: { data: [] }, isLoading: false, refetch: jest.fn(), error: null };
+    });
+
+    render(<CollectorDashboardPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver informações de Posto Central' }));
+
+    expect(screen.getAllByRole('heading', { name: 'Posto Central' }).length).toBeGreaterThan(0);
+    expect(screen.getByText(/vegetal, animal/)).toBeInTheDocument();
+    expect(screen.getAllByText('Segunda-feira: 08:00 às 18:00').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\{"segunda"/)).not.toBeInTheDocument();
+    expect(screen.getByText('250 L')).toBeInTheDocument();
+    const acceptButtons = screen.getAllByRole('button', { name: 'Aceitar coleta' });
+    fireEvent.click(acceptButtons[acceptButtons.length - 1]);
+
+    expect(window.confirm).toHaveBeenCalledWith('Aceitar esta coleta?');
+    expect(mockAcceptSchedule).toHaveBeenCalledWith('schedule-1');
   });
 
   it('shows the explicit empty state when no establishments are within 50 km', () => {

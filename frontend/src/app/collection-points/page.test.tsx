@@ -1,8 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import CollectionPointsPage from './page';
 
 const invalidateMock = jest.fn();
+const mockMutationOptions: Array<any> = [];
+const mockMutateFns: Array<jest.Mock> = [];
 
 jest.mock('@tanstack/react-query', () => ({
   useQuery: jest.fn(({ queryKey }: { queryKey: string[] }) => {
@@ -50,7 +52,12 @@ jest.mock('@tanstack/react-query', () => ({
     }
     return { data: { data: [] }, isLoading: false };
   }),
-  useMutation: () => ({ mutate: jest.fn(), isPending: false }),
+  useMutation: (options: any) => {
+    mockMutationOptions.push(options);
+    const mutate = jest.fn();
+    mockMutateFns.push(mutate);
+    return { mutate, isPending: false };
+  },
   useQueryClient: () => ({ invalidateQueries: invalidateMock }),
 }));
 
@@ -73,6 +80,11 @@ jest.mock('next/link', () => ({
   __esModule: true,
   default: ({ href, children, ...props }: any) =>
     React.createElement('a', { href, ...props }, children),
+}));
+
+jest.mock('next/dynamic', () => ({
+  __esModule: true,
+  default: () => () => null,
 }));
 
 jest.mock('@/contexts/AuthContext', () => ({
@@ -109,6 +121,8 @@ const mockAdminUser = {
 describe('CollectionPointsPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockMutationOptions.length = 0;
+    mockMutateFns.length = 0;
   });
 
   describe('for ADMIN/COLLECTOR roles', () => {
@@ -117,10 +131,12 @@ describe('CollectionPointsPage', () => {
     });
 
     it('renders points and filters by search text', () => {
-      render(<CollectionPointsPage />);
+      const { container } = render(<CollectionPointsPage />);
 
       expect(screen.getByText('Pontos de Coleta')).toBeInTheDocument();
       expect(screen.getByText('Posto Central')).toBeInTheDocument();
+      expect(container.querySelector('table')).not.toBeInTheDocument();
+      expect(screen.getByText('Volume atual')).toBeInTheDocument();
 
       fireEvent.change(
         screen.getByPlaceholderText('Buscar por nome, cidade, endereço...'),
@@ -148,7 +164,7 @@ describe('CollectionPointsPage', () => {
     it('shows delete button for admin/collector', () => {
       render(<CollectionPointsPage />);
 
-      expect(screen.getByTitle('Excluir')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Excluir' })).toBeInTheDocument();
     });
   });
 
@@ -177,10 +193,11 @@ describe('CollectionPointsPage', () => {
     });
 
     it('shows only own collection points', () => {
-      render(<CollectionPointsPage />);
+      const { container } = render(<CollectionPointsPage />);
 
       expect(screen.getByText('Meu Posto')).toBeInTheDocument();
-      expect(screen.getByText('São Paulo/SP')).toBeInTheDocument();
+      expect(screen.getByText(/São Paulo\/SP/)).toBeInTheDocument();
+      expect(container.querySelector('table')).not.toBeInTheDocument();
     });
 
     it('shows "Nenhum ponto" message when no points exist for establishment', () => {
@@ -211,6 +228,40 @@ describe('CollectionPointsPage', () => {
       fireEvent.click(screen.getByText('Novo Ponto'));
 
       expect(screen.getByText('Novo Ponto de Coleta')).toBeInTheDocument();
+    });
+
+    it('opens map confirmation when geocoding returns an approximate location', () => {
+      render(<CollectionPointsPage />);
+      const payload = {
+        name: 'Novo Ponto',
+        address: 'Rua Nova, 200',
+        city: 'João Pessoa',
+        state: 'PB',
+      };
+
+      act(() => {
+        mockMutationOptions[0].onError({
+          response: {
+            data: {
+              errorCode: 'LOCATION_CONFIRMATION_REQUIRED',
+              latitude: -7.1,
+              longitude: -34.8,
+              granularity: 'APPROXIMATE',
+              formattedAddress: 'Rua Nova, João Pessoa',
+            },
+          },
+        }, payload);
+      });
+
+      expect(screen.getByText('Confirme a localização do ponto')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Confirmar localização e salvar'));
+
+      expect(mockMutateFns[mockMutateFns.length - 3]).toHaveBeenCalledWith({
+        ...payload,
+        latitude: -7.1,
+        longitude: -34.8,
+        locationConfirmed: true,
+      });
     });
 
     it('does not show delete button for establishment', () => {

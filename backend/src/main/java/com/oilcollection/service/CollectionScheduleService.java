@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -230,8 +231,13 @@ public class CollectionScheduleService {
                 throw new BusinessException("Você só pode criar agendamentos nos seus próprios pontos de coleta", "POINT_NOT_OWNED");
             }
             log.debug("{} Agendamento criado por estabelecimento sem coletor atribuído (status PENDING)", LOG_PREFIX);
+        } else if (createdBy.getRole() == User.UserRole.COLLECTOR) {
+            if (request.getCollectorId() != null && !request.getCollectorId().equals(createdBy.getId())) {
+                throw new BusinessException("Você só pode criar agendamentos para si mesmo", "UNAUTHORIZED_ACTION");
+            }
+            collector = createdBy;
         } else {
-            // ADMIN or COLLECTOR must provide collector
+            // ADMIN must provide collector
             if (request.getCollectorId() == null) {
                 log.warn("{} Tentativa de criar agendamento sem coletor por usuário: {} (role: {})", LOG_PREFIX, createdBy.getEmail(), createdBy.getRole());
                 throw new BusinessException("Coletor é obrigatório", "COLLECTOR_REQUIRED");
@@ -247,10 +253,14 @@ public class CollectionScheduleService {
                 throw new BusinessException("Usuário deve ter o papel de COLETOR", "INVALID_COLLECTOR_ROLE");
             }
 
-            if (point.getCollector() != null && !point.getCollector().getId().equals(collector.getId())) {
-                log.warn("{} Ponto {} já atribuído a outro coletor: {}", LOG_PREFIX, point.getId(), point.getCollector().getId());
-                throw new BusinessException("Este ponto de coleta está atribuído a outro coletor", "POINT_ASSIGNED_TO_OTHER");
-            }
+        }
+
+        if (collector != null && point.getCollector() != null
+                && !point.getCollector().getId().equals(collector.getId())) {
+            log.warn("{} Ponto {} já atribuído a outro coletor: {}", LOG_PREFIX, point.getId(), point.getCollector().getId());
+            throw new BusinessException("Este ponto de coleta está atribuído a outro coletor", "POINT_ASSIGNED_TO_OTHER");
+        }
+        if (collector != null) {
             log.debug("{} Agendamento criado com coletor atribuído: {}", LOG_PREFIX, collector.getEmail());
         }
 
@@ -262,6 +272,7 @@ public class CollectionScheduleService {
             log.warn("{} Tentativa de criar agendamento no passado: {} (agora: {})", LOG_PREFIX, scheduledDateTime, nowSaoPaulo);
             throw new BusinessException("Não é possível criar um agendamento para uma data ou horário no passado.", "SCHEDULE_IN_PAST");
         }
+        validateAvailableSlot(request.getScheduledDate(), request.getStartTime(), request.getEndTime());
 
         // US02 - Validar volume estimado (deve ser positivo)
         if (request.getEstimatedVolumeLiters() == null || request.getEstimatedVolumeLiters() <= 0) {
@@ -296,6 +307,7 @@ public class CollectionScheduleService {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
         schedule.setEstimatedVolumeLiters(request.getEstimatedVolumeLiters());
         schedule.setNotes(request.getNotes());
+        schedule.setOilType(request.getOilType());
 
         // US02, US06 - Sale/Exchange type and time window
         schedule.setSaleType(request.getSaleType());
@@ -341,6 +353,14 @@ public class CollectionScheduleService {
             throw new BusinessException("Não é possível atualizar agendamento concluído ou cancelado", "SCHEDULE_IMMUTABLE");
         }
 
+        if (request.getScheduledDate() != null || request.getStartTime() != null || request.getEndTime() != null) {
+            validateAvailableSlot(
+                    request.getScheduledDate() != null ? request.getScheduledDate() : schedule.getScheduledDate(),
+                    request.getStartTime() != null ? request.getStartTime() : schedule.getStartTime(),
+                    request.getEndTime() != null ? request.getEndTime() : schedule.getEndTime()
+            );
+        }
+
         String oldValues = toJson(schedule);
         log.debug("{} Valores anteriores do agendamento {}: {}", LOG_PREFIX, id, oldValues);
 
@@ -363,6 +383,9 @@ public class CollectionScheduleService {
         if (request.getNotes() != null) {
             log.debug("{} Atualizando observações do agendamento {}", LOG_PREFIX, id);
             schedule.setNotes(request.getNotes());
+        }
+        if (request.getOilType() != null) {
+            schedule.setOilType(request.getOilType());
         }
         // US02, US06 - Sale/Exchange type and price
         if (request.getSaleType() != null) {
@@ -862,6 +885,32 @@ public class CollectionScheduleService {
                 pointRepository.save(point);
                 log.info("{} Alerta de quase cheio resetado para ponto: {} ({}%)", LOG_PREFIX, point.getName(), fillPercentage);
             }
+        }
+    }
+
+    private void validateAvailableSlot(LocalDate date, LocalTime startTime, LocalTime endTime) {
+        DayOfWeek dayOfWeek = date.getDayOfWeek();
+        if (dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY) {
+            throw new BusinessException(
+                    "Agendamentos são permitidos somente de segunda a sexta-feira.",
+                    "SCHEDULE_WEEKEND"
+            );
+        }
+        if (startTime == null || startTime.isBefore(LocalTime.of(8, 0))
+                || startTime.isAfter(LocalTime.of(18, 0))
+                || startTime.getMinute() != 0 || startTime.getSecond() != 0) {
+            throw new BusinessException(
+                    "O horário de início deve estar entre 08:00 e 18:00, em intervalos de uma hora.",
+                    "SCHEDULE_OUTSIDE_BUSINESS_HOURS"
+            );
+        }
+        if (endTime != null && (!endTime.isAfter(startTime)
+                || endTime.isAfter(LocalTime.of(18, 0))
+                || endTime.getMinute() != 0 || endTime.getSecond() != 0)) {
+            throw new BusinessException(
+                    "O horário de fim deve ser posterior ao início e não pode ultrapassar 18:00.",
+                    "INVALID_SCHEDULE_END_TIME"
+            );
         }
     }
 

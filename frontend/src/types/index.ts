@@ -107,6 +107,7 @@ export interface CollectionSchedule {
   notes?: string;
   // US02, US06 - Sale/Exchange
   saleType?: SaleType;
+  oilType?: 'vegetal' | 'animal';
   timeWindow?: string;
   basePricePerLiter?: number;
   calculatedValue?: number;

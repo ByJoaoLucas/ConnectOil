@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { schedulesApi, collectionPointsApi, usersApi } from '@/lib/api';
 import { CollectionSchedule, CollectionPoint } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
@@ -89,7 +90,8 @@ export default function CollectorDashboardPage() {
     enabled: !!user?.id && user.role === 'COLLECTOR' && hasBaseLocation,
   });
 
-  const schedules: CollectionSchedule[] = (schedulesData?.data || [])
+  const allSchedules: CollectionSchedule[] = schedulesData?.data || [];
+  const schedules = allSchedules
     .filter((schedule: CollectionSchedule) => statusFilter === 'ALL' || schedule.status === statusFilter);
   const points: CollectionPoint[] = pointsData?.data || [];
 
@@ -212,6 +214,14 @@ export default function CollectorDashboardPage() {
     }
   };
 
+  const selectPoint = (point: CollectionPoint | null) => {
+    setSelectedPoint(point);
+    setShowPointDetail(Boolean(point));
+    setMapCenter(point?.latitude != null && point.longitude != null
+      ? { lat: point.latitude, lng: point.longitude }
+      : null);
+  };
+
   // Get point for schedule
   const getPointForSchedule = (schedule: CollectionSchedule) => {
     return points.find(p => p.id === schedule.collectionPointId);
@@ -221,10 +231,8 @@ export default function CollectorDashboardPage() {
   const stats = {
     totalToday: schedules.length,
     pending: schedulesByStatus.PENDING.length,
-    confirmed: schedulesByStatus.CONFIRMED.length,
     inProgress: schedulesByStatus.IN_PROGRESS.length,
     completed: schedulesByStatus.COMPLETED.length,
-    totalPoints: points.length,
   };
 
   if (!user || user.role !== 'COLLECTOR') {
@@ -240,21 +248,21 @@ export default function CollectorDashboardPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5 sm:space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <div className="min-w-0">
           <h1 className="page-title">Painel do Coletor</h1>
-          <p className="page-subtitle">Gerencie suas coletas do dia - {format(new Date(dateFilter), 'EEEE, dd/MM/yyyy', { locale: ptBR })}</p>
+          <p className="page-subtitle break-words">Gerencie suas coletas do dia — {format(new Date(dateFilter), 'EEEE, dd/MM/yyyy', { locale: ptBR })}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 xl:w-auto xl:grid-cols-[minmax(10rem,auto)_minmax(9rem,12rem)_5rem_auto]">
           <div className="relative">
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
             <input
               type="date"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
-              className="input pl-10 w-48"
+              className="input pl-10"
             />
           </div>
           <input
@@ -263,7 +271,7 @@ export default function CollectorDashboardPage() {
             onChange={(event) => setCityFilter(event.target.value)}
             placeholder="Cidade"
             aria-label="Filtrar por cidade"
-            className="input w-40"
+            className="input"
           />
           <input
             type="text"
@@ -272,23 +280,21 @@ export default function CollectorDashboardPage() {
             placeholder="UF"
             aria-label="Filtrar por estado"
             maxLength={2}
-            className="input w-20"
+            className="input"
           />
-          <button onClick={handleRefresh} disabled={schedulesLoading} className="btn-outline">
-            <RefreshCw className={`w-4 h-4 mr-2 ${schedulesLoading ? 'animate-spin' : ''}`} />
+          <button onClick={handleRefresh} disabled={schedulesLoading} className="btn-outline w-full whitespace-nowrap">
+            <RefreshCw className={`mr-2 h-4 w-4 shrink-0 ${schedulesLoading ? 'animate-spin' : ''}`} />
             Atualizar
           </button>
         </div>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
-        <StatCard title="Total Hoje" value={stats.totalToday} icon={<Calendar className="w-5 h-5" />} color="text-blue-600" bgColor="bg-blue-100" />
+      <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        <StatCard title="Agendamentos" value={stats.totalToday} icon={<Calendar className="w-5 h-5" />} color="text-blue-600" bgColor="bg-blue-100" />
         <StatCard title="Pendentes" value={stats.pending} icon={<Clock className="w-5 h-5" />} color="text-gray-600" bgColor="bg-gray-100" />
-        <StatCard title="Confirmados" value={stats.confirmed} icon={<CheckCircle className="w-5 h-5" />} color="text-blue-600" bgColor="bg-blue-100" />
         <StatCard title="Em Andamento" value={stats.inProgress} icon={<Truck className="w-5 h-5" />} color="text-yellow-600" bgColor="bg-yellow-100" />
         <StatCard title="Concluídos" value={stats.completed} icon={<CheckCircle className="w-5 h-5" />} color="text-green-600" bgColor="bg-green-100" />
-        <StatCard title="Pontos Ativos" value={stats.totalPoints} icon={<MapPin className="w-5 h-5" />} color="text-purple-600" bgColor="bg-purple-100" />
       </div>
 
       {!user.baseLocationAddress ? (
@@ -348,13 +354,18 @@ export default function CollectorDashboardPage() {
               {points.map((point) => (
                 <li key={point.id} className="rounded-lg border border-gray-200 p-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => selectPoint(point)}
+                      className="min-w-0 text-left"
+                      aria-label={`Ver informações de ${point.name}`}
+                    >
                       <p className="truncate font-semibold text-gray-900">
                         {point.establishmentName || 'Estabelecimento'}
                       </p>
                       <p className="mt-1 text-sm text-gray-600">{point.name}</p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-800">
+                    </button>
+                    <span className="shrink-0 rounded-full bg-green-50 px-2.5 py-1 text-sm font-medium text-green-800">
                       {point.distanceKm?.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km
                     </span>
                   </div>
@@ -376,8 +387,15 @@ export default function CollectorDashboardPage() {
                     </a>
                   )}
                   {point.operatingHours && (
-                    <p className="mt-2 text-xs text-gray-500">Funcionamento: {point.operatingHours}</p>
+                    <p className="mt-2 text-sm text-gray-700">Funcionamento: {formatOperatingHours(point.operatingHours)}</p>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => selectPoint(point)}
+                    className="mt-3 text-sm font-medium text-primary-700 hover:underline"
+                  >
+                    Ver informações e coletas
+                  </button>
                 </li>
               ))}
             </ul>
@@ -387,8 +405,8 @@ export default function CollectorDashboardPage() {
 
       {/* Filters */}
       <div className="card">
-        <div className="card-body">
-          <div className="flex flex-col sm:flex-row gap-4">
+        <div className="card-body p-4 sm:p-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <div className="relative flex-1">
               <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <select
@@ -406,7 +424,7 @@ export default function CollectorDashboardPage() {
                 <option value="CANCELLED">Cancelado</option>
               </select>
             </div>
-            <div className="flex space-x-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:space-x-2">
               <button
                 onClick={() => setViewMode('list')}
                 className={`btn ${viewMode === 'list' ? 'btn-primary' : 'btn-outline'}`}
@@ -465,11 +483,7 @@ export default function CollectorDashboardPage() {
               }
               selectedPoint={selectedPoint}
               onSelectPoint={(point) => {
-                setSelectedPoint(point);
-                setShowPointDetail(Boolean(point));
-                setMapCenter(point?.latitude != null && point.longitude != null
-                  ? { lat: point.latitude, lng: point.longitude }
-                  : null);
+                selectPoint(point);
               }}
               mapCenter={mapCenter}
             />
@@ -481,11 +495,17 @@ export default function CollectorDashboardPage() {
       {showPointDetail && selectedPoint && (
         <PointDetailModal
           point={selectedPoint}
-          schedules={schedules.filter(s => s.collectionPointId === selectedPoint.id)}
-          onClose={() => {
-            setShowPointDetail(false);
-            setSelectedPoint(null);
-          }}
+          schedules={allSchedules.filter(s => s.collectionPointId === selectedPoint.id)}
+          hasBaseLocation={hasBaseLocation}
+          isActionLoading={confirmMutation.isPending || acceptMutation.isPending
+            || startMutation.isPending || arriveMutation.isPending || cancelMutation.isPending}
+          onClose={() => selectPoint(null)}
+          onConfirm={handleConfirm}
+          onAccept={handleAccept}
+          onStart={handleStart}
+          onArrive={handleArrive}
+          onComplete={handleComplete}
+          onCancel={handleCancel}
         />
       )}
     </div>
@@ -561,132 +581,106 @@ function ScheduleListView({
   }
 
   return (
-    <div className="table-container">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Ponto de Coleta</th>
-            <th>Endereço</th>
-            <th>Horário</th>
-            <th>Status</th>
-            <th>Volume Est.</th>
-            <th className="text-right">Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {schedules.map((schedule) => {
-            const point = getPointForSchedule(schedule);
-            const isActionLoading =
-              (schedule.status === 'PENDING' && (schedule.collectorId ? isConfirming : isAccepting)) ||
-              (['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && isStarting) ||
-              (schedule.status === 'EN_ROUTE' && isArriving) ||
-              (['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && isCancelling);
+    <div className="space-y-3">
+      {schedules.map((schedule) => {
+        const point = getPointForSchedule(schedule);
+        const isActionLoading =
+          (schedule.status === 'PENDING' && (schedule.collectorId ? isConfirming : isAccepting)) ||
+          (['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && isStarting) ||
+          (schedule.status === 'EN_ROUTE' && isArriving) ||
+          (['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && isCancelling);
+        const address = point
+          ? [point.address, point.neighborhood, `${point.city}/${point.state}`].filter(Boolean).join(', ')
+          : [schedule.collectionPointAddress, schedule.collectionPointNeighborhood, `${schedule.collectionPointCity || ''}/${schedule.collectionPointState || ''}`]
+            .filter(Boolean).join(', ');
 
-            return (
-              <tr key={schedule.id} className={schedule.status === 'IN_PROGRESS' ? 'bg-yellow-50' : schedule.status === 'COMPLETED' ? 'bg-green-50' : ''}>
-                <td>
-                  <div>
-                    <p className="font-medium text-gray-900">{schedule.collectionPointName}</p>
-                    <p className="text-xs text-gray-500">
-                      {point
-                        ? `${point.address}, ${point.neighborhood}, ${point.city}/${point.state}`
-                        : `${schedule.collectionPointAddress || ''}, ${schedule.collectionPointNeighborhood || ''}, ${schedule.collectionPointCity || ''}/${schedule.collectionPointState || ''}`}
-                    </p>
-                  </div>
-                </td>
-                <td className="text-sm text-gray-600 hidden sm:table-cell">
-                  {point?.address || schedule.collectionPointAddress}
-                </td>
-                <td>
-                  <div className="flex items-center space-x-1">
-                    <Clock className="w-4 h-4 text-gray-400" />
-                    <span className="text-sm font-medium text-gray-900">
-                      {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
-                    </span>
-                  </div>
-                </td>
-                <td>
-                  <span className={`badge ${SCHEDULE_STATUS_COLORS[schedule.status as ScheduleStatus]}`}>
-                    {SCHEDULE_STATUS_LABELS[schedule.status as ScheduleStatus]}
-                  </span>
-                </td>
-                <td className="text-sm text-gray-600">
-                  {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : '-'}
-                </td>
-                <td className="text-right">
-                  <div className="flex items-center justify-end space-x-2">
-                    {schedule.status === 'PENDING' && (
-                      <button
-                        onClick={() => schedule.collectorId
-                          ? onConfirm(schedule.id)
-                          : onAccept(schedule.id)}
-                        disabled={isActionLoading || !hasBaseLocation}
-                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
-                        className="btn-primary text-sm px-3 py-1.5"
-                      >
-                        <CheckCircle className="w-3.5 h-3.5 mr-1" />
-                        {schedule.collectorId ? 'Confirmar' : 'Aceitar coleta'}
-                      </button>
-                    )}
-                    {['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && (
-                      <button
-                        onClick={() => onStart(schedule.id)}
-                        disabled={isActionLoading || !hasBaseLocation}
-                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
-                        className="btn-warning text-sm px-3 py-1.5"
-                      >
-                        <Truck className="w-3.5 h-3.5 mr-1" />
-                        Iniciar
-                      </button>
-                    )}
-                    {schedule.status === 'EN_ROUTE' && (
-                      <button
-                        onClick={() => onArrive(schedule.id)}
-                        disabled={isActionLoading || !hasBaseLocation}
-                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
-                        className="btn-primary text-sm px-3 py-1.5"
-                      >
-                        <MapPin className="w-3.5 h-3.5 mr-1" />
-                        Cheguei
-                      </button>
-                    )}
-                    {schedule.status === 'IN_PROGRESS' && (
-                      <button
-                        onClick={() => onComplete(schedule.id)}
-                        disabled={isActionLoading || !hasBaseLocation}
-                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
-                        className="btn-success text-sm px-3 py-1.5"
-                      >
-                        <CheckCircle className="w-3.5 h-3.5 mr-1" />
-                        Concluir
-                      </button>
-                    )}
-                    {['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && (
-                      <button
-                        onClick={() => onCancel(schedule.id)}
-                        disabled={isActionLoading}
-                        className="btn-danger text-sm px-3 py-1.5"
-                      >
-                        <XCircle className="w-3.5 h-3.5 mr-1" />
-                        Cancelar
-                      </button>
-                    )}
-                    <a
-                      href={getDirectionsUrl(point, schedule)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-outline text-sm px-3 py-1.5"
-                    >
-                      <Navigation className="w-3.5 h-3.5 mr-1" />
-                      Rota
-                    </a>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+        return (
+          <article
+            key={schedule.id}
+            className={`min-w-0 rounded-lg border p-4 ${
+              schedule.status === 'IN_PROGRESS'
+                ? 'border-yellow-300 bg-yellow-50'
+                : schedule.status === 'COMPLETED'
+                  ? 'border-green-200 bg-green-50'
+                  : 'border-gray-200 bg-white'
+            }`}
+          >
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+              <h3 className="min-w-0 break-words text-base font-semibold text-gray-900">
+                {schedule.collectionPointName}
+              </h3>
+              <span className={`badge shrink-0 ${SCHEDULE_STATUS_COLORS[schedule.status as ScheduleStatus]}`}>
+                {SCHEDULE_STATUS_LABELS[schedule.status as ScheduleStatus]}
+              </span>
+            </div>
+            <p className="mt-2 break-words text-sm text-gray-700">{address}</p>
+            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-sm text-gray-600">Horário</dt>
+                <dd className="mt-0.5 font-medium text-gray-900">
+                  {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm text-gray-600">Volume estimado</dt>
+                <dd className="mt-0.5 font-medium text-gray-900">
+                  {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}
+                </dd>
+              </div>
+              {point?.operatingHours && (
+                <div className="col-span-2 sm:col-span-1">
+                  <dt className="text-sm text-gray-600">Funcionamento</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {formatOperatingHours(point.operatingHours)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {schedule.status === 'PENDING' && (
+                <button
+                  type="button"
+                  onClick={() => schedule.collectorId ? onConfirm(schedule.id) : onAccept(schedule.id)}
+                  disabled={isActionLoading || !hasBaseLocation}
+                  title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
+                  className="btn-primary min-h-11 flex-1 text-sm sm:flex-none"
+                >
+                  <CheckCircle className="mr-1 h-4 w-4" />
+                  {schedule.collectorId ? 'Confirmar' : 'Aceitar coleta'}
+                </button>
+              )}
+              {['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && (
+                <button type="button" onClick={() => onStart(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-warning min-h-11 flex-1 text-sm sm:flex-none">
+                  <Truck className="mr-1 h-4 w-4" />
+                  Iniciar
+                </button>
+              )}
+              {schedule.status === 'EN_ROUTE' && (
+                <button type="button" onClick={() => onArrive(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-primary min-h-11 flex-1 text-sm sm:flex-none">
+                  <MapPin className="mr-1 h-4 w-4" />
+                  Cheguei
+                </button>
+              )}
+              {schedule.status === 'IN_PROGRESS' && (
+                <button type="button" onClick={() => onComplete(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-success min-h-11 flex-1 text-sm sm:flex-none">
+                  <CheckCircle className="mr-1 h-4 w-4" />
+                  Concluir
+                </button>
+              )}
+              {['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && (
+                <button type="button" onClick={() => onCancel(schedule.id)} disabled={isActionLoading} className="btn-danger min-h-11 flex-1 text-sm sm:flex-none">
+                  <XCircle className="mr-1 h-4 w-4" />
+                  Cancelar
+                </button>
+              )}
+              <a href={getDirectionsUrl(point, schedule)} target="_blank" rel="noreferrer" className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
+                <Navigation className="mr-1 h-4 w-4" />
+                Rota
+              </a>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -768,20 +762,20 @@ function MapView({
                         <span className="block truncate font-medium text-gray-900">
                           {point.establishmentName || 'Estabelecimento'}
                         </span>
-                        <span className="block text-xs text-gray-500">{point.name}</span>
+                        <span className="block text-sm text-gray-600">{point.name}</span>
                       </span>
-                      <span className="shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700">
+                      <span className="shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-sm font-medium text-primary-700">
                         {pointSchedules.length} coleta(s)
                       </span>
                     </span>
                     <span className="mt-1 block text-sm text-gray-500">{address}</span>
                     {point.distanceKm != null && (
-                      <span className="mt-2 block text-xs font-medium text-primary-700">
+                      <span className="mt-2 block text-sm font-medium text-primary-700">
                         {point.distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km da sua localização-base
                       </span>
                     )}
                     {!hasCoordinates && (
-                      <span className="mt-1 block text-xs text-amber-700">Coordenadas não cadastradas</span>
+                      <span className="mt-1 block text-sm text-amber-700">Coordenadas não cadastradas</span>
                     )}
                   </button>
                   {!hasCoordinates && (
@@ -799,7 +793,7 @@ function MapView({
             })}
           </ul>
         )}
-        <p className="border-t border-gray-100 px-4 py-3 text-xs text-gray-400">
+        <p className="border-t border-gray-100 px-4 py-3 text-sm text-gray-600">
           O mapa utiliza OpenStreetMap e requer conexão com a internet.
         </p>
       </aside>
@@ -825,10 +819,26 @@ function PointDetailModal({
   point,
   schedules,
   onClose,
+  hasBaseLocation,
+  isActionLoading,
+  onConfirm,
+  onAccept,
+  onStart,
+  onArrive,
+  onComplete,
+  onCancel,
 }: {
   point: CollectionPoint;
   schedules: CollectionSchedule[];
   onClose: () => void;
+  hasBaseLocation: boolean;
+  isActionLoading: boolean;
+  onConfirm: (id: string) => void;
+  onAccept: (id: string) => void;
+  onStart: (id: string) => void;
+  onArrive: (id: string) => void;
+  onComplete: (id: string) => void;
+  onCancel: (id: string) => void;
 }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -852,15 +862,28 @@ function PointDetailModal({
               </div>
             )}
             {point.contactPhone && (
-              <div className="flex items-center space-x-2 text-sm text-gray-600">
+              <a href={`tel:${point.contactPhone.replace(/\D/g, '')}`} className="flex items-center space-x-2 text-sm text-primary-700">
                 <Phone className="w-4 h-4 text-gray-400" />
                 <span>{point.contactPhone}</span>
-              </div>
+              </a>
             )}
+            {point.description && <p className="text-sm text-gray-600">{point.description}</p>}
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <p><span className="text-gray-500">Volume atual:</span> {point.currentVolumeLiters.toLocaleString('pt-BR')} L</p>
+              <p><span className="text-gray-500">Capacidade:</span> {point.capacityLiters?.toLocaleString('pt-BR') || 'Não informada'} L</p>
+              {point.acceptedOilTypes && (
+                <p className="col-span-2"><span className="text-gray-500">Óleos aceitos:</span> {formatOilTypes(point.acceptedOilTypes)}</p>
+              )}
+              {point.operatingHours && (
+                <p className="col-span-2"><span className="text-gray-500">Funcionamento:</span> {formatOperatingHours(point.operatingHours)}</p>
+              )}
+            </div>
             <div className="pt-4 border-t border-gray-200">
-              <p className="font-medium text-gray-900 mb-2">Agendamentos Hoje</p>
+              <p className="font-medium text-gray-900 mb-2">Agendamentos deste dia</p>
               {schedules.length === 0 ? (
-                <p className="text-sm text-gray-500">Nenhum agendamento</p>
+                <p className="text-sm text-gray-500">
+                  Nenhum agendamento para este ponto. Para registrar uma coleta, primeiro aceite ou confirme um agendamento.
+                </p>
               ) : (
                 <div className="space-y-2">
                   {schedules.map((schedule) => (
@@ -872,8 +895,41 @@ function PointDetailModal({
                         </span>
                       </div>
                       {schedule.notes && (
-                        <p className="text-xs text-gray-500 mt-1">{schedule.notes}</p>
+                        <p className="text-sm text-gray-600 mt-1">{schedule.notes}</p>
                       )}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {schedule.status === 'PENDING' && (
+                          <button
+                            type="button"
+                            onClick={() => schedule.collectorId ? onConfirm(schedule.id) : onAccept(schedule.id)}
+                            disabled={isActionLoading || !hasBaseLocation}
+                            title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
+                            className="btn-primary min-h-11 text-sm px-3"
+                          >
+                            {schedule.collectorId ? 'Confirmar agendamento' : 'Aceitar coleta'}
+                          </button>
+                        )}
+                        {['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && (
+                          <button type="button" onClick={() => onStart(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-warning min-h-11 text-sm px-3">
+                            Iniciar coleta
+                          </button>
+                        )}
+                        {schedule.status === 'EN_ROUTE' && (
+                          <button type="button" onClick={() => onArrive(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-primary min-h-11 text-sm px-3">
+                            Cheguei ao ponto
+                          </button>
+                        )}
+                        {schedule.status === 'IN_PROGRESS' && (
+                          <button type="button" onClick={() => onComplete(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-success min-h-11 text-sm px-3">
+                            Registrar coleta
+                          </button>
+                        )}
+                        {['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && (
+                          <button type="button" onClick={() => onCancel(schedule.id)} disabled={isActionLoading} className="btn-danger min-h-11 text-sm px-3">
+                            Cancelar
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -882,6 +938,10 @@ function PointDetailModal({
           </div>
         </div>
         <div className="modal-footer">
+          <Link href={`/schedules?pointId=${encodeURIComponent(point.id)}`} className="btn-primary">
+            <Calendar className="mr-2 h-4 w-4" />
+            {schedules.length ? 'Agendar outra coleta' : 'Agendar coleta neste ponto'}
+          </Link>
           <button onClick={onClose} className="btn-primary">
             Fechar
           </button>
@@ -889,6 +949,44 @@ function PointDetailModal({
       </div>
     </div>
   );
+}
+
+function formatOilTypes(value: string) {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.join(', ');
+  } catch {
+    return value;
+  }
+  return value;
+}
+
+function formatOperatingHours(value: string) {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const dayLabels: Record<string, string> = {
+        segunda: 'Segunda-feira',
+        terca: 'Terça-feira',
+        quarta: 'Quarta-feira',
+        quinta: 'Quinta-feira',
+        sexta: 'Sexta-feira',
+        sabado: 'Sábado',
+        domingo: 'Domingo',
+      };
+      return Object.entries(parsed)
+        .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0)
+        .map(([day, hours]) => {
+          const label = dayLabels[day.toLocaleLowerCase('pt-BR')] || day;
+          const readableHours = hours.replace(/\s*-\s*/, ' às ');
+          return `${label}: ${readableHours}`;
+        })
+        .join(' · ') || value;
+    }
+  } catch {
+    return value;
+  }
+  return value;
 }
 
 function StatCard({ title, value, icon, color, bgColor }: {
@@ -900,13 +998,13 @@ function StatCard({ title, value, icon, color, bgColor }: {
 }) {
   return (
     <div className="card">
-      <div className="card-body">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs font-medium text-gray-500">{title}</p>
-            <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
+      <div className="card-body p-3 sm:p-5">
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="break-words text-sm font-medium text-gray-600">{title}</p>
+            <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
           </div>
-          <div className={`p-2.5 rounded-xl ${bgColor}`}>
+          <div className={`shrink-0 rounded-xl p-2 sm:p-2.5 ${bgColor}`}>
             <div className={`${color}`}>{icon}</div>
           </div>
         </div>

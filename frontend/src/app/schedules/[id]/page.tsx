@@ -408,7 +408,7 @@ export default function ScheduleDetailPage() {
             <div className="card-header flex items-center justify-between">
               <h3 className="text-lg font-semibold text-gray-900">Registros de Coleta Relacionados</h3>
             </div>
-            <div className="card-body p-0">
+            <div className="card-body min-w-0 p-4">
               {recordsLoading ? (
                 <div className="flex items-center justify-center h-48">
                   <div className="spinner w-6 h-6"></div>
@@ -419,50 +419,35 @@ export default function ScheduleDetailPage() {
                   <p>Nenhum registro de coleta vinculado a este agendamento</p>
                 </div>
               ) : (
-                <div className="table-container">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Data/Hora</th>
-                        <th>Volume (L)</th>
-                        <th>Tipo de Óleo</th>
-                        <th>Qualidade</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {records.map((record: CollectionRecord) => (
-                        <tr key={record.id}>
-                          <td>{format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}</td>
-                          <td className="font-medium">{record.volumeCollectedLiters.toLocaleString('pt-BR')}</td>
-                          <td className="capitalize">{record.oilType || '-'}</td>
-                          <td>
-                            {record.qualityRating ? (
-                              <div className="flex items-center space-x-1">
-                                {[1, 2, 3, 4, 5].map((star) => (
-                                  <span
-                                    key={star}
-                                    className={`text-lg ${
-                                      star <= (record.qualityRating || 0) ? 'text-yellow-400' : 'text-gray-300'
-                                    }`}
-                                  >
-                                    ★
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              '-'
-                            )}
-                          </td>
-                          <td>
-                            <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                              {record.verifiedByManager ? 'Verificado' : 'Pendente'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                  {records.map((record: CollectionRecord) => (
+                    <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <h4 className="break-words text-base font-semibold text-gray-900">
+                          {format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+                        </h4>
+                        <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
+                          {record.verifiedByManager ? 'Verificado' : 'Pendente'}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-3 text-base">
+                        <div>
+                          <dt className="text-gray-600">Volume</dt>
+                          <dd className="font-medium text-gray-900">{record.volumeCollectedLiters.toLocaleString('pt-BR')} L</dd>
+                        </div>
+                        <div>
+                          <dt className="text-gray-600">Tipo de óleo</dt>
+                          <dd className="break-words font-medium capitalize text-gray-900">{record.oilType || 'Não informado'}</dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="text-gray-600">Qualidade</dt>
+                          <dd className="font-medium text-gray-900">
+                            {record.qualityRating ? `${record.qualityRating}/5` : 'Não avaliada'}
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
                 </div>
               )}
             </div>

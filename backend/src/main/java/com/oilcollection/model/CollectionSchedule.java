@@ -60,6 +60,9 @@ public class CollectionSchedule {
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "oil_type", length = 30)
+    private String oilType;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "sale_type", nullable = false)
     @Builder.Default

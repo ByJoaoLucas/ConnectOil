@@ -2,6 +2,7 @@ package com.oilcollection.service;
 
 import com.oilcollection.dto.CollectionPointDTO;
 import com.oilcollection.exception.BusinessException;
+import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.User;
@@ -30,6 +31,7 @@ public class CollectionPointService {
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
     private final CollectionProximityService proximityService;
+    private final GoogleMapsGeocodingService geocodingService;
 
     private static final String LOG_PREFIX = "[CollectionPointService]";
 
@@ -177,6 +179,7 @@ public class CollectionPointService {
 
         CollectionPoint point = new CollectionPoint();
         mapDTOToEntity(request, point);
+        resolvePointLocation(request, point);
 
         // US02 - If ESTABLISHMENT creates point, they become the owner
         if (createdBy.getRole() == User.UserRole.ESTABLISHMENT) {
@@ -221,11 +224,20 @@ public class CollectionPointService {
                 || !Objects.equals(point.getCity(), request.getCity())
                 || !Objects.equals(point.getState(), request.getState())
                 || !Objects.equals(point.getZipCode(), request.getZipCode());
-        boolean coordinatesChanged = !sameCoordinate(point.getLatitude(), request.getLatitude())
-                || !sameCoordinate(point.getLongitude(), request.getLongitude());
+        boolean coordinatesChanged = request.getLatitude() != null && request.getLongitude() != null
+                && (!sameCoordinate(point.getLatitude(), request.getLatitude())
+                || !sameCoordinate(point.getLongitude(), request.getLongitude()));
+        BigDecimal previousLatitude = point.getLatitude();
+        BigDecimal previousLongitude = point.getLongitude();
+        boolean previousLocationVerified = point.isLocationVerified();
         mapDTOToEntity(request, point);
-        if (locationChanged || coordinatesChanged) {
-            point.setLocationVerified(false);
+        if (locationChanged || coordinatesChanged || previousLatitude == null || previousLongitude == null
+                || !previousLocationVerified) {
+            resolvePointLocation(request, point);
+        } else {
+            point.setLatitude(previousLatitude);
+            point.setLongitude(previousLongitude);
+            point.setLocationVerified(previousLocationVerified);
         }
 
         CollectionPoint updatedPoint = pointRepository.save(point);
@@ -460,6 +472,35 @@ public class CollectionPointService {
                     .orElseThrow(() -> new ResourceNotFoundException("Collector", "id", dto.getCollectorId()));
             entity.setCollector(collector);
         }
+
+    }
+
+    private void resolvePointLocation(CollectionPointDTO request, CollectionPoint point) {
+        GeocodingResult result = geocodingService.geocodeWithPrecision(
+                point.getAddress(),
+                point.getNeighborhood(),
+                point.getCity(),
+                point.getState(),
+                point.getZipCode(),
+                "Brasil"
+        );
+        if (result.precise()) {
+            point.setLatitude(result.coordinate().latitude());
+            point.setLongitude(result.coordinate().longitude());
+            point.setLocationVerified(true);
+            return;
+        }
+
+        if (Boolean.TRUE.equals(request.getLocationConfirmed())
+                && request.getLatitude() != null
+                && request.getLongitude() != null) {
+            point.setLatitude(request.getLatitude());
+            point.setLongitude(request.getLongitude());
+            point.setLocationVerified(true);
+            return;
+        }
+
+        throw new LocationConfirmationRequiredException(result);
     }
 
     private boolean sameCoordinate(BigDecimal left, BigDecimal right) {

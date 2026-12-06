@@ -169,6 +169,12 @@ export default function CollectionCompletePage() {
     },
   });
 
+  useEffect(() => {
+    if (schedule?.oilType === 'vegetal' || schedule?.oilType === 'animal') {
+      setValue('oilType', schedule.oilType);
+    }
+  }, [schedule?.oilType, setValue]);
+
   const handleVolumeChange = (value: number) => {
     setValue('volumeCollectedLiters', value, { shouldValidate: true });
     checkDiscrepancy(value);

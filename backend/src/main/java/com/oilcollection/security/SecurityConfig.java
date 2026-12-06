@@ -86,6 +86,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/collection-points/**").hasRole("ADMIN")
                         .requestMatchers("/api/schedules/**").hasAnyRole("ADMIN", "COLLECTOR", "ESTABLISHMENT")
                         .requestMatchers("/api/records/**").hasAnyRole("ADMIN", "COLLECTOR", "ESTABLISHMENT")
+                        .requestMatchers(HttpMethod.PUT, "/api/users/me").hasAnyRole("ADMIN", "COLLECTOR", "CLIENT", "ESTABLISHMENT")
                         .requestMatchers("/api/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/reports/**").hasRole("ADMIN")
                         .requestMatchers("/api/products/**").hasAnyRole("ADMIN", "COLLECTOR", "ESTABLISHMENT")

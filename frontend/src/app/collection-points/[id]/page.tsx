@@ -33,6 +33,40 @@ import { ptBR } from 'date-fns/locale';
 function parseLocalDate(dateString: string): Date {
   return parse(dateString, 'yyyy-MM-dd', new Date());
 }
+
+function formatOperatingHours(value: string) {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const dayLabels: Record<string, string> = {
+        segunda: 'Segunda-feira',
+        terca: 'Terça-feira',
+        quarta: 'Quarta-feira',
+        quinta: 'Quinta-feira',
+        sexta: 'Sexta-feira',
+        sabado: 'Sábado',
+        domingo: 'Domingo',
+      };
+      return Object.entries(parsed)
+        .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+        .map(([day, hours]) => `${dayLabels[day.toLocaleLowerCase('pt-BR')] || day}: ${hours.replace(/\s*-\s*/, ' às ')}`)
+        .join(' · ');
+    }
+  } catch {
+    return value;
+  }
+  return value;
+}
+
+function formatAcceptedOilTypes(value: string) {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.map(String).join(', ');
+  } catch {
+    return value;
+  }
+  return value;
+}
 import { STATUS_LABELS, STATUS_COLORS, PointStatus, ScheduleStatus } from '@/types';
 
 interface ScheduleFormData {
@@ -238,13 +272,13 @@ export default function CollectionPointDetailPage() {
                     {point.operatingHours && (
                       <div>
                         <p className="text-xs font-medium text-gray-500">Horário de Funcionamento</p>
-                        <pre className="mt-1 text-xs text-gray-900 bg-gray-50 p-3 rounded overflow-x-auto">{point.operatingHours}</pre>
+                        <p className="mt-1 break-words rounded bg-gray-50 p-3 text-base text-gray-900">{formatOperatingHours(point.operatingHours)}</p>
                       </div>
                     )}
                     {point.acceptedOilTypes && (
                       <div>
                         <p className="text-xs font-medium text-gray-500">Tipos de Óleo Aceitos</p>
-                        <pre className="mt-1 text-xs text-gray-900 bg-gray-50 p-3 rounded overflow-x-auto">{point.acceptedOilTypes}</pre>
+                        <p className="mt-1 break-words rounded bg-gray-50 p-3 text-base text-gray-900">{formatAcceptedOilTypes(point.acceptedOilTypes)}</p>
                       </div>
                     )}
                   </div>
@@ -257,54 +291,47 @@ export default function CollectionPointDetailPage() {
             <div className="card-header flex items-center justify-between">
               <h3 className="text-lg font-semibold text-gray-900">Agendamentos</h3>
             </div>
-            <div className="card-body p-0">
+            <div className="card-body min-w-0 p-4">
               {schedulesLoading ? (
                 <div className="flex items-center justify-center h-48">
                   <div className="spinner w-6 h-6"></div>
                 </div>
               ) : (
-                <div className="table-container">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Data</th>
-                        <th>Horário</th>
-                        <th>Coletor</th>
-                        <th>Status</th>
-                        <th>Observações</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {schedules.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="text-center py-8 text-gray-500">
-                            Nenhum agendamento encontrado
-                          </td>
-                        </tr>
-                      ) : (
-                        schedules.map((schedule) => (
-                          <tr key={schedule.id}>
-                            <td>
-                              {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
-                              {schedule.isToday && <span className="ml-2 badge-info">Hoje</span>}
-                            </td>
-                            <td>{schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}</td>
-                            <td>{schedule.collectorName}</td>
-                            <td>
-                              <span className={`badge ${
-                                schedule.status === 'COMPLETED' ? 'badge-success' :
-                                schedule.status === 'CANCELLED' ? 'badge-danger' :
-                                schedule.status === 'IN_PROGRESS' ? 'badge-warning' : 'badge-info'
-                              }`}>
-                                {schedule.status}
-                              </span>
-                            </td>
-                            <td className="text-sm text-gray-500 max-w-xs truncate">{schedule.notes || '-'}</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                  {schedules.length === 0 ? (
+                    <p className="py-6 text-center text-base text-gray-600 md:col-span-2">Nenhum agendamento encontrado</p>
+                  ) : schedules.map((schedule) => (
+                    <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-base font-semibold text-gray-900">
+                            {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
+                            {schedule.isToday && <span className="ml-2 badge-info">Hoje</span>}
+                          </p>
+                          <p className="mt-1 text-base text-gray-700">
+                            {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
+                          </p>
+                        </div>
+                        <span className={`badge ${
+                          schedule.status === 'COMPLETED' ? 'badge-success' :
+                          schedule.status === 'CANCELLED' ? 'badge-danger' :
+                          schedule.status === 'IN_PROGRESS' ? 'badge-warning' : 'badge-info'
+                        }`}>
+                          {schedule.status}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-3 text-base">
+                        <div>
+                          <dt className="text-gray-600">Coletor</dt>
+                          <dd className="break-words font-medium text-gray-900">{schedule.collectorName || 'Não atribuído'}</dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="text-gray-600">Observações</dt>
+                          <dd className="break-words text-gray-900">{schedule.notes || 'Nenhuma observação'}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
                 </div>
               )}
             </div>
@@ -314,53 +341,45 @@ export default function CollectionPointDetailPage() {
             <div className="card-header flex items-center justify-between">
               <h3 className="text-lg font-semibold text-gray-900">Histórico de Coletas</h3>
             </div>
-            <div className="card-body p-0">
+            <div className="card-body min-w-0 p-4">
               {recordsLoading ? (
                 <div className="flex items-center justify-center h-48">
-                  <div className="spinner w-6 h-6"></div>
+                <div className="spinner w-6 h-6"></div>
                 </div>
               ) : (
-                <div className="table-container">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Data</th>
-                        <th>Coletor</th>
-                        <th>Volume (L)</th>
-                        <th>Tipo de Óleo</th>
-                        <th>Status</th>
-                        <th>Verificado</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {records.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="text-center py-8 text-gray-500">
-                            Nenhum registro de coleta encontrado
-                          </td>
-                        </tr>
-                      ) : (
-                        records.map((record) => (
-                          <tr key={record.id}>
-                            <td>{format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}</td>
-                            <td>{record.collectorName}</td>
-                            <td className="font-medium">{record.volumeCollectedLiters.toLocaleString('pt-BR')}</td>
-                            <td className="capitalize">{record.oilType}</td>
-                            <td>
-                              <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                                {record.verifiedByManager ? 'Verificado' : 'Pendente'}
-                              </span>
-                            </td>
-                            <td>
-                              <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                                {record.verifiedByManager ? 'Sim' : 'Não'}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                {records.length === 0 ? (
+                  <p className="py-6 text-center text-base text-gray-600 md:col-span-2">Nenhum registro de coleta encontrado</p>
+                ) : records.map((record) => (
+                  <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="break-words text-base font-semibold text-gray-900">
+                        {format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+                      </p>
+                      <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
+                        {record.verifiedByManager ? 'Verificado' : 'Pendente'}
+                      </span>
+                    </div>
+                    <dl className="mt-3 grid grid-cols-2 gap-3 text-base">
+                      <div>
+                        <dt className="text-gray-600">Coletor</dt>
+                        <dd className="break-words font-medium text-gray-900">{record.collectorName || 'Não informado'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-gray-600">Volume</dt>
+                        <dd className="font-medium text-gray-900">{record.volumeCollectedLiters.toLocaleString('pt-BR')} L</dd>
+                      </div>
+                      <div className="col-span-2">
+                        <dt className="text-gray-600">Tipo de óleo</dt>
+                        <dd className="break-words font-medium capitalize text-gray-900">{record.oilType || 'Não informado'}</dd>
+                      </div>
+                      <div className="col-span-2">
+                        <dt className="text-gray-600">Verificado pelo estabelecimento</dt>
+                        <dd className="font-medium text-gray-900">{record.verifiedByManager ? 'Sim' : 'Não'}</dd>
+                      </div>
+                    </dl>
+                  </article>
+                ))}
                 </div>
               )}
             </div>
