@@ -6,6 +6,13 @@ const mockUseQuery = jest.fn();
 const mockAcceptSchedule = jest.fn();
 const mockArriveSchedule = jest.fn();
 const mockMutationFn = jest.fn();
+const mockRouterPush = jest.fn();
+const mockCollectorUser = {
+  id: 'collector-1',
+  name: 'Coletor',
+  role: 'COLLECTOR',
+  baseLocationAddress: 'Rua Base, 100',
+};
 
 jest.mock('@tanstack/react-query', () => ({
   useQuery: (...args: unknown[]) => mockUseQuery(...args),
@@ -25,18 +32,18 @@ jest.mock('@/lib/api', () => ({
     arrive: (...args: unknown[]) => mockArriveSchedule(...args),
     cancel: jest.fn(),
   },
-  collectionPointsApi: { getActiveByCollector: jest.fn() },
+  collectionPointsApi: { getNearby: jest.fn() },
   usersApi: {},
 }));
 
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: { id: 'collector-1', name: 'Coletor', role: 'COLLECTOR' },
+    user: mockCollectorUser,
   }),
 }));
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockRouterPush }),
 }));
 
 jest.mock('react-hot-toast', () => ({
@@ -69,11 +76,12 @@ const availableSchedule = {
 describe('CollectorDashboardPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCollectorUser.baseLocationAddress = 'Rua Base, 100';
     mockUseQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
       if (queryKey[0] === 'collectorSchedules') {
-        return { data: { data: [availableSchedule] }, isLoading: false, refetch: jest.fn() };
+        return { data: { data: [availableSchedule] }, isLoading: false, refetch: jest.fn(), error: null };
       }
-      return { data: { data: [] }, isLoading: false };
+      return { data: { data: [] }, isLoading: false, refetch: jest.fn(), error: null };
     });
     mockAcceptSchedule.mockImplementation(mockMutationFn);
     jest.spyOn(window, 'confirm').mockReturnValue(true);
@@ -91,6 +99,19 @@ describe('CollectorDashboardPage', () => {
 
     expect(window.confirm).toHaveBeenCalledWith('Aceitar esta coleta?');
     expect(mockAcceptSchedule).toHaveBeenCalledWith('schedule-1');
+  });
+
+  it('warns collectors without a base location and directs them to their profile', () => {
+    mockCollectorUser.baseLocationAddress = '';
+    render(<CollectorDashboardPage />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Para realizar coletas, informe sua localização-base no perfil.',
+    );
+    expect(screen.getByRole('button', { name: /aceitar coleta/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /cancelar/i })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /cadastrar localização/i }));
+    expect(mockRouterPush).toHaveBeenCalledWith('/profile');
   });
 
   it('refreshes available schedules every three seconds', () => {
@@ -137,7 +158,7 @@ describe('CollectorDashboardPage', () => {
     expect(screen.getByRole('button', { name: /concluir/i })).toBeInTheDocument();
   });
 
-  it('shows scheduled points on the map and provides an address fallback without coordinates', () => {
+  it('shows nearby establishments, including unscheduled points, on the map', () => {
     mockUseQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
       if (queryKey[0] === 'collectorSchedules') {
         return {
@@ -164,20 +185,39 @@ describe('CollectorDashboardPage', () => {
               {
                 id: 'point-1',
                 name: 'Posto Central',
+                establishmentName: 'Restaurante Central',
                 address: 'Rua A, 10',
                 city: 'João Pessoa',
                 state: 'PB',
                 latitude: -7.1,
                 longitude: -34.8,
                 status: 'ACTIVE',
+                distanceKm: 2.4,
+                contactName: 'Ana',
+                contactPhone: '+5583999999999',
+                operatingHours: '08:00 às 18:00',
               },
               {
                 id: 'point-2',
                 name: 'Posto sem coordenadas',
+                establishmentName: 'Mercado do Bairro',
                 address: 'Rua B, 20',
                 city: 'João Pessoa',
                 state: 'PB',
                 status: 'ACTIVE',
+                distanceKm: 4.1,
+              },
+              {
+                id: 'point-3',
+                name: 'Ponto sem agendamento',
+                establishmentName: 'Mercado Independente',
+                address: 'Rua C, 30',
+                city: 'João Pessoa',
+                state: 'PB',
+                latitude: -7.2,
+                longitude: -34.9,
+                status: 'ACTIVE',
+                distanceKm: 7.8,
               },
             ],
           },
@@ -189,13 +229,50 @@ describe('CollectorDashboardPage', () => {
     render(<CollectorDashboardPage />);
     fireEvent.click(screen.getByRole('button', { name: /mapa/i }));
 
-    expect(screen.getByTestId('collector-map')).toHaveTextContent('Mapa interativo: 1 pontos');
-    expect(screen.getByText('Pontos com agendamento')).toBeInTheDocument();
-    expect(screen.getByText('Posto sem coordenadas')).toBeInTheDocument();
+    expect(screen.getByTestId('collector-map')).toHaveTextContent('Mapa interativo: 2 pontos');
+    expect(screen.getAllByText('Estabelecimentos próximos')).toHaveLength(2);
+    expect(screen.getAllByText('Restaurante Central')).toHaveLength(2);
+    expect(screen.getAllByText('Mercado do Bairro')).toHaveLength(2);
+    expect(screen.getAllByText('Mercado Independente')).toHaveLength(2);
+    expect(screen.getAllByText('Posto sem coordenadas')).toHaveLength(2);
+    expect(screen.getByText('2,4 km')).toBeInTheDocument();
+    expect(screen.getByText('Contato: Ana')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '+5583999999999' })).toHaveAttribute(
+      'href',
+      'tel:5583999999999',
+    );
+    expect(screen.getByText('Funcionamento: 08:00 às 18:00')).toBeInTheDocument();
     expect(screen.getByText('Coordenadas não cadastradas')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Abrir endereço no Google Maps' })).toHaveAttribute(
       'href',
       expect.stringContaining('google.com/maps/search'),
     );
+  });
+
+  it('shows the explicit empty state when no establishments are within 50 km', () => {
+    render(<CollectorDashboardPage />);
+
+    expect(screen.getByText(
+      'Nenhum estabelecimento foi encontrado em um raio de 50 km da sua localização-base.',
+    )).toBeInTheDocument();
+  });
+
+  it('does not present a nearby-points API failure as an empty result', () => {
+    mockUseQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
+      if (queryKey[0] === 'collectorSchedules') {
+        return { data: { data: [availableSchedule] }, isLoading: false, refetch: jest.fn(), error: null };
+      }
+      return {
+        data: undefined,
+        isLoading: false,
+        refetch: jest.fn(),
+        error: new Error('Geocoding unavailable'),
+      };
+    });
+
+    render(<CollectorDashboardPage />);
+
+    expect(screen.getByText(/não foi possível buscar os estabelecimentos próximos/i)).toBeInTheDocument();
+    expect(screen.queryByText(/nenhum estabelecimento foi encontrado/i)).not.toBeInTheDocument();
   });
 });

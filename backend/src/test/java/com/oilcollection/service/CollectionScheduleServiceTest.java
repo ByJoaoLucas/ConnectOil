@@ -59,6 +59,9 @@ class CollectionScheduleServiceTest {
     private SystemConfigService systemConfigService;
 
     @Mock
+    private CollectionProximityService proximityService;
+
+    @Mock
     private HttpServletRequest httpRequest;
 
     @InjectMocks
@@ -263,6 +266,10 @@ class CollectionScheduleServiceTest {
     void createSchedule_WithTodayButPastTime_ThrowsException() {
         ZoneId saoPauloZone = ZoneId.of("America/Sao_Paulo");
         LocalDateTime nowSaoPaulo = LocalDateTime.now(saoPauloZone);
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                nowSaoPaulo.getHour() > 0,
+                "A past time on the same day does not exist at midnight"
+        );
         createRequest.setScheduledDate(nowSaoPaulo.toLocalDate());
         createRequest.setStartTime(nowSaoPaulo.minusHours(1).toLocalTime()); // Horário já passou (1h atrás)
         when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
@@ -1120,8 +1127,29 @@ class CollectionScheduleServiceTest {
 
         assertEquals(collectorUser.getId(), result.getCollectorId());
         assertEquals(CollectionSchedule.ScheduleStatus.ASSIGNED, result.getStatus());
+        verify(proximityService).ensureWithinRange(collectorUser, schedule.getCollectionPoint());
         verify(scheduleRepository).findByIdForUpdate(schedule.getId());
         verify(scheduleRepository).save(schedule);
+    }
+
+    @Test
+    void acceptSchedule_RejectsPointOutsideCollectorRadius() {
+        CollectionSchedule schedule = createScheduleEntity();
+        schedule.setCollector(null);
+        schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
+        doThrow(new BusinessException(
+                "Este estabelecimento está fora do raio permitido de 50 km da sua localização-base.",
+                "COLLECTION_POINT_OUTSIDE_RADIUS"
+        )).when(proximityService).ensureWithinRange(collectorUser, schedule.getCollectionPoint());
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> scheduleService.acceptSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent")
+        );
+
+        assertEquals("COLLECTION_POINT_OUTSIDE_RADIUS", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
     }
 
     @Test

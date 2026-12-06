@@ -129,6 +129,8 @@ export const collectionPointsApi = {
     api.get(`/collection-points/collector/${collectorId}`, { params }),
   getActiveByCollector: (collectorId: string) =>
     api.get(`/collection-points/collector/${collectorId}/active`),
+  getNearby: () =>
+    api.get('/collection-points/nearby'),
   getNearFull: () =>
     api.get('/collection-points/near-full'),
   getByLocation: (minLat: number, maxLat: number, minLon: number, maxLon: number) =>

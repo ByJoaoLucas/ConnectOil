@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import DashboardPage from './page';
 
 const mockCollectorUser = {
@@ -8,6 +8,7 @@ const mockCollectorUser = {
   email: 'joao@example.com',
   role: 'COLLECTOR',
   isActive: true,
+  baseLocationAddress: 'Rua Base, 100',
 };
 
 const mockEstablishmentUser = {
@@ -25,10 +26,27 @@ const mockAdminUser = {
   role: 'ADMIN',
   isActive: true,
 };
+const mockRouterPush = jest.fn();
+let mockDashboardSchedule = {
+  id: 'schedule-1',
+  collectionPointId: 'point-1',
+  collectionPointName: 'Posto Central',
+  collectorId: 'collector-1',
+  scheduledDate: '2026-11-20',
+  startTime: '08:00',
+  endTime: '10:00',
+  status: 'PENDING',
+  isToday: true,
+  isOverdue: false,
+};
 
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: jest.fn(),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockRouterPush }),
 }));
 
 const { useAuth } = require('@/contexts/AuthContext');
@@ -36,7 +54,15 @@ const { useAuth } = require('@/contexts/AuthContext');
 jest.mock('@/lib/api', () => ({
   dashboardApi: { getStats: jest.fn() },
   collectionPointsApi: { getAllList: jest.fn() },
-  schedulesApi: { getAllList: jest.fn() },
+  schedulesApi: {
+    getAllList: jest.fn(),
+    getMySchedules: jest.fn(),
+    getEstablishmentSchedulesList: jest.fn(),
+    accept: jest.fn().mockResolvedValue({}),
+    confirm: jest.fn().mockResolvedValue({}),
+    start: jest.fn().mockResolvedValue({}),
+    arrive: jest.fn().mockResolvedValue({}),
+  },
   recordsApi: { getAllList: jest.fn() },
 }));
 
@@ -85,20 +111,7 @@ jest.mock('@tanstack/react-query', () => ({
 
     if (queryKey[0] === 'schedules') {
       return {
-        data: {
-          data: [{
-            id: 'schedule-1',
-            collectionPointId: 'point-1',
-            collectionPointName: 'Posto Central',
-            collectorId: 'collector-1',
-            scheduledDate: '2026-11-20',
-            startTime: '08:00',
-            endTime: '10:00',
-            status: 'PENDING',
-            isToday: true,
-            isOverdue: false,
-          }],
-        },
+        data: { data: [mockDashboardSchedule] },
       };
     }
 
@@ -118,9 +131,22 @@ jest.mock('@tanstack/react-query', () => ({
       isLoading: false,
     };
   },
-  useMutation: () => ({
+  useMutation: ({ mutationFn, onSuccess, onError }: {
+    mutationFn: (value: string) => Promise<unknown>;
+    onSuccess?: (value: unknown) => void;
+    onError?: (error: unknown) => void;
+  }) => ({
     mutate: jest.fn(),
-    mutateAsync: jest.fn(),
+    mutateAsync: async (value: string) => {
+      try {
+        const result = await mutationFn(value);
+        onSuccess?.(result);
+        return result;
+      } catch (error) {
+        onError?.(error);
+        throw error;
+      }
+    },
     isPending: false,
   }),
   useQueryClient: () => ({
@@ -131,6 +157,18 @@ jest.mock('@tanstack/react-query', () => ({
 describe('DashboardPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDashboardSchedule = {
+      id: 'schedule-1',
+      collectionPointId: 'point-1',
+      collectionPointName: 'Posto Central',
+      collectorId: 'collector-1',
+      scheduledDate: '2026-11-20',
+      startTime: '08:00',
+      endTime: '10:00',
+      status: 'PENDING',
+      isToday: true,
+      isOverdue: false,
+    };
   });
 
   describe('for COLLECTOR role', () => {
@@ -151,7 +189,7 @@ describe('DashboardPage', () => {
     it('renders recent schedules and collection records for collector', () => {
       render(<DashboardPage />);
 
-      expect(screen.getByText('Meus Agendamentos Atribuídos')).toBeInTheDocument();
+      expect(screen.getByText('Agendamentos disponíveis e atribuídos')).toBeInTheDocument();
       expect(screen.getByText('Minhas Últimas Coletas')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Pendente').length).toBeGreaterThan(0);
@@ -161,6 +199,25 @@ describe('DashboardPage', () => {
       render(<DashboardPage />);
 
       expect(screen.getByText('120')).toBeInTheDocument();
+    });
+
+    it('confirms an assigned pending schedule with the correct API action', async () => {
+      render(<DashboardPage />);
+
+      fireEvent.click(screen.getByRole('button', { name: /confirmar/i }));
+
+      const { schedulesApi } = require('@/lib/api');
+      expect(schedulesApi.confirm).toHaveBeenCalledWith('schedule-1');
+      expect(schedulesApi.accept).not.toHaveBeenCalled();
+    });
+
+    it('routes collection completion to the volume registration form', () => {
+      mockDashboardSchedule.status = 'IN_PROGRESS';
+      render(<DashboardPage />);
+
+      fireEvent.click(screen.getByRole('button', { name: /concluir/i }));
+
+      expect(mockRouterPush).toHaveBeenCalledWith('/collector/complete/schedule-1');
     });
   });
 

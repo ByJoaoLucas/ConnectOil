@@ -4,6 +4,7 @@ import com.oilcollection.dto.AuthRequestDTO;
 import com.oilcollection.dto.AuthResponseDTO;
 import com.oilcollection.dto.UserDTO;
 import com.oilcollection.exception.BusinessException;
+import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.UserRepository;
@@ -37,6 +38,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final SystemConfigService systemConfigService;
     private final AuditLogService auditLogService;
+    private final GoogleMapsGeocodingService geocodingService;
 
     private static final Pattern UPPERCASE_PATTERN = Pattern.compile("[A-Z]");
     private static final Pattern LOWERCASE_PATTERN = Pattern.compile("[a-z]");
@@ -183,6 +185,47 @@ public class AuthService {
         // Validate password complexity
         validatePasswordComplexity(request.getPassword());
 
+        GeoCoordinate baseCoordinates = null;
+        String baseLocationAddress = null;
+        String baseLocationCity = null;
+        String baseLocationState = null;
+        String baseLocationZipCode = null;
+        if (role == User.UserRole.COLLECTOR) {
+            if (request.getBaseLocationAddress() == null || request.getBaseLocationAddress().isBlank()
+                    || request.getBaseLocationCity() == null || request.getBaseLocationCity().isBlank()
+                    || request.getBaseLocationState() == null || !request.getBaseLocationState().matches("(?i)[a-z]{2}")) {
+                throw new BusinessException(
+                        "Endereço, cidade e estado são obrigatórios para definir a localização-base do coletor",
+                        "COLLECTOR_LOCATION_REQUIRED"
+                );
+            }
+            baseLocationAddress = request.getBaseLocationAddress().trim();
+            baseLocationCity = request.getBaseLocationCity().trim();
+            baseLocationState = request.getBaseLocationState().trim().toUpperCase();
+            baseLocationZipCode = request.getBaseLocationZipCode() == null
+                    ? null
+                    : request.getBaseLocationZipCode().trim();
+            GeocodingResult geocodingResult = geocodingService.geocodeWithPrecision(
+                    baseLocationAddress,
+                    baseLocationCity,
+                    baseLocationState,
+                    baseLocationZipCode,
+                    "Brasil"
+            );
+            if (geocodingResult.precise()) {
+                baseCoordinates = geocodingResult.coordinate();
+            } else if (Boolean.TRUE.equals(request.getBaseLocationConfirmed())
+                    && request.getConfirmedBaseLocationLatitude() != null
+                    && request.getConfirmedBaseLocationLongitude() != null) {
+                baseCoordinates = new GeoCoordinate(
+                        request.getConfirmedBaseLocationLatitude(),
+                        request.getConfirmedBaseLocationLongitude()
+                );
+            } else {
+                throw new LocationConfirmationRequiredException(geocodingResult);
+            }
+        }
+
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
@@ -195,6 +238,12 @@ public class AuthService {
                 .establishmentCity(request.getEstablishmentCity())
                 .establishmentState(request.getEstablishmentState())
                 .establishmentZipCode(request.getEstablishmentZipCode())
+                .baseLocationAddress(baseLocationAddress)
+                .baseLocationCity(baseLocationCity)
+                .baseLocationState(baseLocationState)
+                .baseLocationZipCode(baseLocationZipCode)
+                .baseLocationLatitude(baseCoordinates != null ? baseCoordinates.latitude() : null)
+                .baseLocationLongitude(baseCoordinates != null ? baseCoordinates.longitude() : null)
                 .role(role)
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .passwordChangedAt(java.time.LocalDateTime.now())

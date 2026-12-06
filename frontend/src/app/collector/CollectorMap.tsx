@@ -1,22 +1,25 @@
 'use client';
 
 import { useEffect } from 'react';
-import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
+import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
 import type { CollectionPoint } from '@/types';
 
 interface CollectorMapProps {
   points: CollectionPoint[];
   selectedPointId?: string;
   center: { lat: number; lng: number } | null;
+  baseLocation: { lat: number; lng: number } | null;
   onSelectPoint: (point: CollectionPoint) => void;
 }
 
 function MapViewport({
   points,
   center,
+  baseLocation,
 }: {
   points: CollectionPoint[];
   center: { lat: number; lng: number } | null;
+  baseLocation: { lat: number; lng: number } | null;
 }) {
   const map = useMap();
   const pointsKey = JSON.stringify(
@@ -24,10 +27,17 @@ function MapViewport({
   );
   const centerLatitude = center?.lat;
   const centerLongitude = center?.lng;
+  const baseLatitude = baseLocation?.lat;
+  const baseLongitude = baseLocation?.lng;
 
   useEffect(() => {
     if (centerLatitude != null && centerLongitude != null) {
       map.setView([centerLatitude, centerLongitude], Math.max(map.getZoom(), 13), { animate: true });
+      return;
+    }
+
+    if (baseLatitude != null && baseLongitude != null) {
+      map.setView([baseLatitude, baseLongitude], 8);
       return;
     }
 
@@ -41,7 +51,7 @@ function MapViewport({
     } else {
       map.setView([-14.235, -51.925], 4);
     }
-  }, [centerLatitude, centerLongitude, map, pointsKey]);
+  }, [baseLatitude, baseLongitude, centerLatitude, centerLongitude, map, pointsKey]);
 
   return null;
 }
@@ -57,6 +67,7 @@ export default function CollectorMap({
   points,
   selectedPointId,
   center,
+  baseLocation,
   onSelectPoint,
 }: CollectorMapProps) {
   return (
@@ -71,7 +82,25 @@ export default function CollectorMap({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <MapViewport points={points} center={center} />
+        <MapViewport points={points} center={center} baseLocation={baseLocation} />
+        {baseLocation && (
+          <>
+            <Circle
+              center={[baseLocation.lat, baseLocation.lng]}
+              radius={50_000}
+              pathOptions={{ color: '#dc2626', fillColor: '#ef4444', fillOpacity: 0.08, weight: 2 }}
+            >
+              <Popup>Raio permitido de coleta: 50 km da localização-base</Popup>
+            </Circle>
+            <CircleMarker
+              center={[baseLocation.lat, baseLocation.lng]}
+              radius={6}
+              pathOptions={{ color: '#ffffff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }}
+            >
+              <Popup>Localização-base do coletor</Popup>
+            </CircleMarker>
+          </>
+        )}
         {points.map((point) => (
           <CircleMarker
             key={point.id}

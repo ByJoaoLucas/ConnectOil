@@ -1,6 +1,7 @@
 package com.oilcollection.controller;
 
 import com.oilcollection.dto.UserDTO;
+import com.oilcollection.dto.ProfileUpdateDTO;
 import com.oilcollection.model.User;
 import com.oilcollection.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -63,6 +64,18 @@ public class UserController {
     @Operation(summary = "Get active collectors")
     public ResponseEntity<List<UserDTO>> getActiveCollectors() {
         return ResponseEntity.ok(userService.getActiveCollectors());
+    }
+
+    @PutMapping("/me")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT')")
+    @Operation(summary = "Update the authenticated user's profile")
+    public ResponseEntity<UserDTO> updateOwnProfile(
+            @Valid @RequestBody ProfileUpdateDTO request,
+            @AuthenticationPrincipal User currentUser,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(userService.updateOwnProfile(
+                request, currentUser, getClientIp(httpRequest), httpRequest.getHeader("User-Agent")
+        ));
     }
 
     @PostMapping

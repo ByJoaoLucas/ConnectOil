@@ -19,6 +19,8 @@ public interface CollectionPointRepository extends JpaRepository<CollectionPoint
 
     List<CollectionPoint> findByStatus(CollectionPoint.PointStatus status);
 
+    List<CollectionPoint> findByStatusAndEstablishmentIsNotNull(CollectionPoint.PointStatus status);
+
     Page<CollectionPoint> findByStatus(CollectionPoint.PointStatus status, Pageable pageable);
 
     List<CollectionPoint> findByCollector(User collector);

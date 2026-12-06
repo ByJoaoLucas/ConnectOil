@@ -143,6 +143,12 @@ Sistema completo para gestão de pontos de coleta, agendamentos e registros de c
 
 ## 🛠️ Como Executar
 
+### Regra de raio para coletores
+
+Coletores podem aceitar e realizar coletas apenas em pontos localizados a até 50 km, em linha reta, do endereço-base informado no cadastro/perfil. Configure `GOOGLE_MAPS_API_KEY` no ambiente do backend (ou no `.env` usado pelo Docker Compose) e habilite a **Geocoding API v4** no projeto Google Cloud. A chave de demonstração do Google Maps oferece suporte à Geocoding API v4 para testes e protótipos, sujeita aos limites e termos do projeto de demonstração; para produção, use uma chave de projeto adequada. Restrinja a chave ao serviço de geocodificação e mantenha-a somente no backend, sem prefixo `NEXT_PUBLIC_`.
+
+Coletores que já tinham conta devem cadastrar o endereço-base em **Meu Perfil**. Se a geocodificação estiver indisponível ou algum endereço não puder ser localizado, a ação de coleta será bloqueada até a correção da configuração ou do endereço.
+
 ### Pré-requisitos
 - Docker 24+ e Docker Compose 2+
 - Ou: Java 21, Node.js 20, PostgreSQL 16

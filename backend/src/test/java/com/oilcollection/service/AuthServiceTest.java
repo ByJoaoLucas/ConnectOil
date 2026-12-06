@@ -4,6 +4,7 @@ import com.oilcollection.dto.AuthRequestDTO;
 import com.oilcollection.dto.AuthResponseDTO;
 import com.oilcollection.dto.UserDTO;
 import com.oilcollection.exception.BusinessException;
+import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.model.AuditLog;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.UserRepository;
@@ -21,6 +22,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,6 +51,9 @@ class AuthServiceTest {
 
     @Mock
     private AuditLogService auditLogService;
+
+    @Mock
+    private GoogleMapsGeocodingService geocodingService;
 
     @Mock
     private HttpServletRequest httpRequest;
@@ -91,6 +96,10 @@ class AuthServiceTest {
         collectorRegisterRequest.setPassword("password123");
         collectorRegisterRequest.setCpf("98765432109");
         collectorRegisterRequest.setRole(User.UserRole.COLLECTOR);
+        collectorRegisterRequest.setBaseLocationAddress("Rua Base, 123");
+        collectorRegisterRequest.setBaseLocationCity("João Pessoa");
+        collectorRegisterRequest.setBaseLocationState("PB");
+        collectorRegisterRequest.setBaseLocationZipCode("58000000");
 
         establishmentRegisterRequest = new UserDTO();
         establishmentRegisterRequest.setName("New Establishment");
@@ -129,6 +138,14 @@ class AuthServiceTest {
         when(userRepository.existsByEmail(collectorRegisterRequest.getEmail())).thenReturn(false);
         when(userRepository.existsByCpf(collectorRegisterRequest.getCpf())).thenReturn(false);
         when(passwordEncoder.encode(collectorRegisterRequest.getPassword())).thenReturn("encodedPassword");
+        when(geocodingService.geocodeWithPrecision(
+                "Rua Base, 123", "João Pessoa", "PB", "58000000", "Brasil"
+        )).thenReturn(new GeocodingResult(
+                new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)),
+                "ROOFTOP",
+                "Rua Base, 123, João Pessoa - PB",
+                true
+        ));
         when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(jwtTokenProvider.generateToken(any())).thenReturn("access-token");
         when(jwtTokenProvider.generateRefreshToken(collectorRegisterRequest.getEmail())).thenReturn("refresh-token");
@@ -138,6 +155,60 @@ class AuthServiceTest {
 
         assertNotNull(response);
         assertEquals("access-token", response.getAccessToken());
+        assertEquals(BigDecimal.valueOf(-7.1), response.getUser().getBaseLocationLatitude());
+        verify(userRepository).save(any());
+    }
+
+    @Test
+    void register_ApproximateLocationRequiresMapConfirmation() {
+        when(userRepository.existsByEmail(collectorRegisterRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByCpf(collectorRegisterRequest.getCpf())).thenReturn(false);
+        when(geocodingService.geocodeWithPrecision(
+                "Rua Base, 123", "João Pessoa", "PB", "58000000", "Brasil"
+        )).thenReturn(new GeocodingResult(
+                new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)),
+                "GEOMETRIC_CENTER",
+                "João Pessoa - PB",
+                false
+        ));
+
+        LocationConfirmationRequiredException exception = assertThrows(
+                LocationConfirmationRequiredException.class,
+                () -> authService.register(collectorRegisterRequest, httpRequest)
+        );
+
+        assertEquals(BigDecimal.valueOf(-7.1), exception.getLatitude());
+        assertEquals("GEOMETRIC_CENTER", exception.getGranularity());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void register_ApproximateLocationUsesUserConfirmedMapCoordinates() {
+        BigDecimal confirmedLatitude = BigDecimal.valueOf(-7.12);
+        BigDecimal confirmedLongitude = BigDecimal.valueOf(-34.82);
+        collectorRegisterRequest.setBaseLocationConfirmed(true);
+        collectorRegisterRequest.setConfirmedBaseLocationLatitude(confirmedLatitude);
+        collectorRegisterRequest.setConfirmedBaseLocationLongitude(confirmedLongitude);
+        when(userRepository.existsByEmail(collectorRegisterRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByCpf(collectorRegisterRequest.getCpf())).thenReturn(false);
+        when(passwordEncoder.encode(collectorRegisterRequest.getPassword())).thenReturn("encodedPassword");
+        when(geocodingService.geocodeWithPrecision(
+                "Rua Base, 123", "João Pessoa", "PB", "58000000", "Brasil"
+        )).thenReturn(new GeocodingResult(
+                new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)),
+                "GEOMETRIC_CENTER",
+                "João Pessoa - PB",
+                false
+        ));
+        when(userRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jwtTokenProvider.generateToken(any())).thenReturn("access-token");
+        when(jwtTokenProvider.generateRefreshToken(collectorRegisterRequest.getEmail())).thenReturn("refresh-token");
+        when(jwtTokenProvider.getJwtProperties()).thenReturn(new com.oilcollection.security.JwtProperties());
+
+        AuthResponseDTO response = authService.register(collectorRegisterRequest, httpRequest);
+
+        assertEquals(confirmedLatitude, response.getUser().getBaseLocationLatitude());
+        assertEquals(confirmedLongitude, response.getUser().getBaseLocationLongitude());
         verify(userRepository).save(any());
     }
 

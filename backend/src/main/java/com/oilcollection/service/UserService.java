@@ -1,6 +1,7 @@
 package com.oilcollection.service;
 
 import com.oilcollection.dto.UserDTO;
+import com.oilcollection.dto.ProfileUpdateDTO;
 import com.oilcollection.exception.BusinessException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.User;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -26,6 +28,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
+    private final GoogleMapsGeocodingService geocodingService;
 
     private static final String LOG_PREFIX = "[UserService]";
 
@@ -98,6 +101,10 @@ public class UserService {
                 .establishmentCity(request.getEstablishmentCity())
                 .establishmentState(request.getEstablishmentState())
                 .establishmentZipCode(request.getEstablishmentZipCode())
+                .baseLocationAddress(request.getBaseLocationAddress())
+                .baseLocationCity(request.getBaseLocationCity())
+                .baseLocationState(request.getBaseLocationState())
+                .baseLocationZipCode(request.getBaseLocationZipCode())
                 .role(request.getRole() != null ? request.getRole() : User.UserRole.COLLECTOR)
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .passwordChangedAt(java.time.LocalDateTime.now())
@@ -154,6 +161,12 @@ public class UserService {
         user.setEstablishmentCity(request.getEstablishmentCity());
         user.setEstablishmentState(request.getEstablishmentState());
         user.setEstablishmentZipCode(request.getEstablishmentZipCode());
+        user.setBaseLocationAddress(request.getBaseLocationAddress());
+        user.setBaseLocationCity(request.getBaseLocationCity());
+        user.setBaseLocationState(request.getBaseLocationState());
+        user.setBaseLocationZipCode(request.getBaseLocationZipCode());
+        user.setBaseLocationLatitude(request.getBaseLocationLatitude());
+        user.setBaseLocationLongitude(request.getBaseLocationLongitude());
         user.setRole(request.getRole());
         user.setIsActive(request.getIsActive());
 
@@ -171,6 +184,58 @@ public class UserService {
 
         log.info("{} Usuário atualizado: ID={}, Email={}, Nome={}, Role={}, Ativo={}, por={}", LOG_PREFIX, updatedUser.getId(), updatedUser.getEmail(), updatedUser.getName(), updatedUser.getRole(), updatedUser.getIsActive(), updatedBy.getEmail());
         return UserDTO.fromEntity(updatedUser);
+    }
+
+    @Transactional
+    public UserDTO updateOwnProfile(
+            ProfileUpdateDTO request, User updatedBy, String ipAddress, String userAgent) {
+        User user = userRepository.findById(updatedBy.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", updatedBy.getId()));
+
+        if (!user.getEmail().equals(request.getEmail()) && userRepository.existsByEmail(request.getEmail())) {
+            throw new BusinessException("Email já cadastrado", "EMAIL_ALREADY_EXISTS");
+        }
+
+        String oldValues = toJson(user);
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setPhoneNumber(request.getPhoneNumber());
+
+        if (user.getRole() == User.UserRole.COLLECTOR) {
+            if (request.getBaseLocationAddress() == null || request.getBaseLocationAddress().isBlank()
+                    || request.getBaseLocationCity() == null || request.getBaseLocationCity().isBlank()
+                    || request.getBaseLocationState() == null || request.getBaseLocationState().isBlank()) {
+                throw new BusinessException(
+                        "Informe endereço, cidade e estado da sua localização-base.",
+                        "COLLECTOR_LOCATION_REQUIRED"
+                );
+            }
+            String address = request.getBaseLocationAddress().trim();
+            String city = request.getBaseLocationCity().trim();
+            String state = request.getBaseLocationState().trim().toUpperCase();
+            String zipCode = request.getBaseLocationZipCode() == null
+                    ? null
+                    : request.getBaseLocationZipCode().trim();
+            boolean locationChanged = !Objects.equals(user.getBaseLocationAddress(), address)
+                    || !Objects.equals(user.getBaseLocationCity(), city)
+                    || !Objects.equals(user.getBaseLocationState(), state)
+                    || !Objects.equals(user.getBaseLocationZipCode(), zipCode);
+            if (locationChanged || user.getBaseLocationLatitude() == null || user.getBaseLocationLongitude() == null) {
+                var coordinates = geocodingService.geocode(address, city, state, zipCode, "Brasil");
+                user.setBaseLocationLatitude(coordinates.latitude());
+                user.setBaseLocationLongitude(coordinates.longitude());
+            }
+            user.setBaseLocationAddress(address);
+            user.setBaseLocationCity(city);
+            user.setBaseLocationState(state);
+            user.setBaseLocationZipCode(zipCode);
+        }
+
+        User savedUser = userRepository.save(user);
+        auditLogService.logUpdate(
+                "USER", savedUser.getId(), savedUser, oldValues, toJson(savedUser), ipAddress, userAgent
+        );
+        return UserDTO.fromEntity(savedUser);
     }
 
     @Transactional

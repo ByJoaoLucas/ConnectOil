@@ -48,6 +48,24 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(LocationConfirmationRequiredException.class)
+    public ResponseEntity<LocationConfirmationErrorResponse> handleLocationConfirmationRequired(
+            LocationConfirmationRequiredException ex, WebRequest request) {
+        LocationConfirmationErrorResponse error = new LocationConfirmationErrorResponse(
+                LocalDateTime.now(),
+                HttpStatus.BAD_REQUEST.value(),
+                "Location Confirmation Required",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", ""),
+                "LOCATION_CONFIRMATION_REQUIRED",
+                ex.getLatitude(),
+                ex.getLongitude(),
+                ex.getGranularity(),
+                ex.getFormattedAddress()
+        );
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ValidationErrorResponse> handleValidationExceptions(
             MethodArgumentNotValidException ex, WebRequest request) {
@@ -194,5 +212,18 @@ public class GlobalExceptionHandler {
             String message,
             String path,
             Map<String, String> validationErrors
+    ) {}
+
+    public record LocationConfirmationErrorResponse(
+            LocalDateTime timestamp,
+            int status,
+            String error,
+            String message,
+            String path,
+            String errorCode,
+            java.math.BigDecimal latitude,
+            java.math.BigDecimal longitude,
+            String granularity,
+            String formattedAddress
     ) {}
 }

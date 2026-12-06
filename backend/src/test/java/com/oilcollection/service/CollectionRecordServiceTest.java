@@ -36,6 +36,7 @@ class CollectionRecordServiceTest {
     @Mock private NotificationService notificationService;
     @Mock private AuditLogService auditLogService;
     @Mock private SystemConfigService systemConfigService;
+    @Mock private CollectionProximityService proximityService;
 
     @InjectMocks
     private CollectionRecordService recordService;
@@ -107,6 +108,7 @@ class CollectionRecordServiceTest {
         verify(notificationService).notifyCollectionPendingConfirmation(establishment.getId(), result.getId());
         verify(notificationService).notifyDiscrepancy(collector.getId(), result.getId(), result.getDiscrepancyDetails());
         verify(notificationService).notifyDiscrepancy(establishment.getId(), result.getId(), result.getDiscrepancyDetails());
+        verify(proximityService).ensureWithinRange(collector, point);
     }
 
     /**

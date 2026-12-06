@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -28,6 +29,7 @@ public class CollectionPointService {
     private final CollectionPointRepository pointRepository;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final CollectionProximityService proximityService;
 
     private static final String LOG_PREFIX = "[CollectionPointService]";
 
@@ -81,6 +83,31 @@ public class CollectionPointService {
                 });
         return pointRepository.findByStatusAndCollector(CollectionPoint.PointStatus.ACTIVE, collector)
                 .stream().map(CollectionPointDTO::fromEntity).toList();
+    }
+
+    @Transactional
+    public List<CollectionPointDTO> getNearbyActivePoints(User collector) {
+        if (collector.getRole() != User.UserRole.COLLECTOR) {
+            throw new BusinessException("Usuário deve ter papel de COLETOR", "INVALID_COLLECTOR_ROLE");
+        }
+
+        User persistedCollector = userRepository.findById(collector.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Collector", "id", collector.getId()));
+
+        return pointRepository.findByStatusAndEstablishmentIsNotNull(CollectionPoint.PointStatus.ACTIVE)
+                .stream()
+                .map(point -> {
+                    double distanceKm = proximityService.distanceFromCollector(persistedCollector, point);
+                    if (distanceKm > CollectionProximityService.MAX_DISTANCE_KM + 1.0e-9) {
+                        return null;
+                    }
+                    CollectionPointDTO dto = CollectionPointDTO.fromEntity(point);
+                    dto.setDistanceKm(distanceKm);
+                    return dto;
+                })
+                .filter(Objects::nonNull)
+                .sorted((first, second) -> Double.compare(first.getDistanceKm(), second.getDistanceKm()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -189,7 +216,17 @@ public class CollectionPointService {
         String oldValues = toJson(point);
         log.debug("{} Valores anteriores do ponto {}: {}", LOG_PREFIX, id, oldValues);
 
+        boolean locationChanged = !Objects.equals(point.getAddress(), request.getAddress())
+                || !Objects.equals(point.getNeighborhood(), request.getNeighborhood())
+                || !Objects.equals(point.getCity(), request.getCity())
+                || !Objects.equals(point.getState(), request.getState())
+                || !Objects.equals(point.getZipCode(), request.getZipCode());
+        boolean coordinatesChanged = !sameCoordinate(point.getLatitude(), request.getLatitude())
+                || !sameCoordinate(point.getLongitude(), request.getLongitude());
         mapDTOToEntity(request, point);
+        if (locationChanged || coordinatesChanged) {
+            point.setLocationVerified(false);
+        }
 
         CollectionPoint updatedPoint = pointRepository.save(point);
 
@@ -423,6 +460,10 @@ public class CollectionPointService {
                     .orElseThrow(() -> new ResourceNotFoundException("Collector", "id", dto.getCollectorId()));
             entity.setCollector(collector);
         }
+    }
+
+    private boolean sameCoordinate(BigDecimal left, BigDecimal right) {
+        return left == null ? right == null : right != null && left.compareTo(right) == 0;
     }
 
     private String toJson(CollectionPoint point) {

@@ -5,7 +5,11 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import lombok.Data;
+
+import java.math.BigDecimal;
 
 @Data
 public class UserDTO {
@@ -41,6 +45,28 @@ public class UserDTO {
 
     private String establishmentZipCode;
 
+    private String baseLocationAddress;
+
+    private String baseLocationCity;
+
+    private String baseLocationState;
+
+    private String baseLocationZipCode;
+
+    private BigDecimal baseLocationLatitude;
+
+    private BigDecimal baseLocationLongitude;
+
+    @DecimalMin(value = "-90.0")
+    @DecimalMax(value = "90.0")
+    private BigDecimal confirmedBaseLocationLatitude;
+
+    @DecimalMin(value = "-180.0")
+    @DecimalMax(value = "180.0")
+    private BigDecimal confirmedBaseLocationLongitude;
+
+    private Boolean baseLocationConfirmed = false;
+
     private User.UserRole role = User.UserRole.COLLECTOR;
 
     private Boolean isActive = true;
@@ -58,6 +84,12 @@ public class UserDTO {
         dto.setEstablishmentCity(user.getEstablishmentCity());
         dto.setEstablishmentState(user.getEstablishmentState());
         dto.setEstablishmentZipCode(user.getEstablishmentZipCode());
+        dto.setBaseLocationAddress(user.getBaseLocationAddress());
+        dto.setBaseLocationCity(user.getBaseLocationCity());
+        dto.setBaseLocationState(user.getBaseLocationState());
+        dto.setBaseLocationZipCode(user.getBaseLocationZipCode());
+        dto.setBaseLocationLatitude(user.getBaseLocationLatitude());
+        dto.setBaseLocationLongitude(user.getBaseLocationLongitude());
         dto.setRole(user.getRole());
         dto.setIsActive(user.getIsActive());
         return dto;

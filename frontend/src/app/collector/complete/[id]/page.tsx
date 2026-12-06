@@ -56,10 +56,10 @@ interface CompletionFormData {
 const completionSchema = z.object({
   volumeCollectedLiters: z.number().min(0.1, 'Volume deve ser maior que 0'),
   oilType: z.string().min(1, 'Tipo de óleo é obrigatório'),
-  containerCount: z.number().min(1).optional(),
+  containerCount: z.number().int().min(1).optional(),
   containerType: z.string().optional(),
   qualityRating: z.number().min(1).max(5).optional(),
-  temperatureCelsius: z.number().optional(),
+  temperatureCelsius: z.number().min(-50).max(200).optional(),
   phLevel: z.number().min(0).max(14).optional(),
   contaminationPercentage: z.number().min(0).max(100).optional(),
   photos: z.string().optional(),
@@ -83,7 +83,7 @@ export default function CollectionCompletePage() {
   const id = params?.id as string;
 
   const [showDiscrepancyWarning, setShowDiscrepancyWarning] = useState(false);
-  const [discrepancyDetails, setDiscrepancyDetails] = useState('');
+  const [discrepancyWarningMessage, setDiscrepancyWarningMessage] = useState('');
   const [pendingConfirmation, setPendingConfirmation] = useState<{ code: string } | null>(null);
 
   const { data: scheduleData, isLoading: scheduleLoading, error: scheduleError } = useQuery({
@@ -134,14 +134,14 @@ export default function CollectionCompletePage() {
     const diffPercent = Math.abs((actualVolume - estimated) / estimated) * 100;
     if (diffPercent > discrepancyThreshold) {
       setShowDiscrepancyWarning(true);
-      setDiscrepancyDetails(
+      setDiscrepancyWarningMessage(
         `Atenção: O volume coletado (${actualVolume.toLocaleString('pt-BR')} L) difere em ${diffPercent.toFixed(1)}% ` +
         `do volume estimado (${estimated.toLocaleString('pt-BR')} L). ` +
         `Isso pode indicar um problema na medição ou no registro.`
       );
     } else {
       setShowDiscrepancyWarning(false);
-      setDiscrepancyDetails('');
+      setDiscrepancyWarningMessage('');
     }
   }, [discrepancyThreshold, schedule]);
 
@@ -182,6 +182,13 @@ export default function CollectionCompletePage() {
       checkDiscrepancy(volume);
     }
   }, [volume, checkDiscrepancy]);
+
+  useEffect(() => {
+    if (point?.latitude != null && point.longitude != null) {
+      setValue('gpsLatitude', point.latitude);
+      setValue('gpsLongitude', point.longitude);
+    }
+  }, [point?.latitude, point?.longitude, setValue]);
 
   const onSubmit = async (data: CompletionFormData) => {
     if (!schedule) return;
@@ -311,24 +318,14 @@ export default function CollectionCompletePage() {
             </div>
             <div className="modal-body p-6">
               <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
-                <p className="text-sm text-yellow-800">{discrepancyDetails}</p>
-              </div>
-              <div className="space-y-2">
-                <label className="label">Justificativa da discrepância *</label>
-                <textarea
-                  value={discrepancyDetails}
-                  onChange={(e) => setDiscrepancyDetails(e.target.value)}
-                  className="input"
-                  rows={3}
-                  placeholder="Explique o motivo da diferença (ex: medição imprecisa, óleo já parcialmente coletado, etc.)"
-                />
+                <p className="text-sm text-yellow-800">{discrepancyWarningMessage}</p>
               </div>
               <div className="modal-footer mt-4">
                 <button
                   onClick={() => setShowDiscrepancyWarning(false)}
                   className="btn-primary"
                 >
-                  Confirmar e Continuar
+                  Entendi, continuar
                 </button>
               </div>
             </div>
@@ -403,7 +400,9 @@ export default function CollectionCompletePage() {
                     <input
                       type="number"
                       min="1"
-                      {...register('containerCount', { valueAsNumber: true })}
+                      {...register('containerCount', {
+                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
+                      })}
                       className="input"
                       placeholder="Ex: 5"
                     />
@@ -420,7 +419,12 @@ export default function CollectionCompletePage() {
 
                   <div>
                     <label className="label">Avaliação de Qualidade (1-5)</label>
-                    <select {...register('qualityRating', { valueAsNumber: true })} className="input">
+                    <select
+                      {...register('qualityRating', {
+                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
+                      })}
+                      className="input"
+                    >
                       <option value="">Selecione</option>
                       <option value={1}>1 - Ruim</option>
                       <option value={2}>2 - Regular</option>
@@ -435,7 +439,9 @@ export default function CollectionCompletePage() {
                     <input
                       type="number"
                       step="0.1"
-                      {...register('temperatureCelsius', { valueAsNumber: true })}
+                      {...register('temperatureCelsius', {
+                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
+                      })}
                       className="input"
                       placeholder="Ex: 25.5"
                     />
@@ -448,7 +454,9 @@ export default function CollectionCompletePage() {
                       step="0.1"
                       min="0"
                       max="14"
-                      {...register('phLevel', { valueAsNumber: true })}
+                      {...register('phLevel', {
+                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
+                      })}
                       className="input"
                       placeholder="Ex: 7.0"
                     />
@@ -460,7 +468,9 @@ export default function CollectionCompletePage() {
                       type="number"
                       min="0"
                       max="100"
-                      {...register('contaminationPercentage', { valueAsNumber: true })}
+                      {...register('contaminationPercentage', {
+                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
+                      })}
                       className="input"
                       placeholder="Ex: 5"
                     />
@@ -554,14 +564,18 @@ export default function CollectionCompletePage() {
                     <input
                       type="number"
                       step="any"
-                      {...register('gpsLatitude', { valueAsNumber: true })}
+                      {...register('gpsLatitude', {
+                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
+                      })}
                       className="input"
                       placeholder="Latitude"
                     />
                     <input
                       type="number"
                       step="any"
-                      {...register('gpsLongitude', { valueAsNumber: true })}
+                      {...register('gpsLongitude', {
+                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
+                      })}
                       className="input"
                       placeholder="Longitude"
                     />
@@ -627,8 +641,27 @@ export default function CollectionCompletePage() {
             <div className="card-body space-y-2">
               <button
                 onClick={() => {
-                  if (point?.latitude && point?.longitude) {
+                  if (point?.latitude != null && point.longitude != null) {
                     window.open(`https://www.google.com/maps/dir/?api=1&destination=${point.latitude},${point.longitude}`, '_blank');
+                  } else if (point) {
+                    const address = [point.address, point.neighborhood, point.city, point.state]
+                      .filter(Boolean)
+                      .join(', ');
+                    window.open(
+                      `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`,
+                      '_blank',
+                    );
+                  } else {
+                    const address = [
+                      schedule.collectionPointAddress,
+                      schedule.collectionPointNeighborhood,
+                      schedule.collectionPointCity,
+                      schedule.collectionPointState,
+                    ].filter(Boolean).join(', ');
+                    window.open(
+                      `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`,
+                      '_blank',
+                    );
                   }
                 }}
                 className="btn-outline w-full justify-start"

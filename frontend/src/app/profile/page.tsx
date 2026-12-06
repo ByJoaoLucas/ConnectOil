@@ -19,6 +19,7 @@ import {
   Trash2,
   X,
   AlertTriangle,
+  MapPin,
 } from 'lucide-react';
 import { USER_ROLE_LABELS } from '@/types';
 import { useForm } from 'react-hook-form';
@@ -29,6 +30,10 @@ interface ProfileFormData {
   name: string;
   email: string;
   phoneNumber?: string;
+  baseLocationAddress?: string;
+  baseLocationCity?: string;
+  baseLocationState?: string;
+  baseLocationZipCode?: string;
 }
 
 interface PasswordFormData {
@@ -41,6 +46,10 @@ const profileSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(100),
   email: z.string().email('E-mail inválido'),
   phoneNumber: z.string().optional(),
+  baseLocationAddress: z.string().optional(),
+  baseLocationCity: z.string().optional(),
+  baseLocationState: z.string().optional(),
+  baseLocationZipCode: z.string().optional(),
 });
 
 const passwordSchema = z.object({
@@ -103,6 +112,10 @@ export default function ProfilePage() {
       name: user?.name || '',
       email: user?.email || '',
       phoneNumber: formatPhone(user?.phoneNumber),
+      baseLocationAddress: user?.baseLocationAddress || '',
+      baseLocationCity: user?.baseLocationCity || '',
+      baseLocationState: user?.baseLocationState || '',
+      baseLocationZipCode: user?.baseLocationZipCode || '',
     },
   });
 
@@ -191,7 +204,7 @@ export default function ProfilePage() {
                 <div className="md:col-span-2">
                   <label className="label">Nome Completo *</label>
                   <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                     <input
                       {...profileForm.register('name')}
                       className={`input pl-10 ${profileForm.formState.errors.name ? 'input-error' : ''}`}
@@ -236,6 +249,63 @@ export default function ProfilePage() {
                     />
                   </div>
                 </div>
+
+                {user?.role === 'COLLECTOR' && (
+                  <>
+                    <div className="md:col-span-2">
+                      <label className="label">Endereço-base do coletor *</label>
+                      <div className="relative">
+                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                        <input
+                          {...profileForm.register('baseLocationAddress')}
+                          className="input pl-10"
+                          placeholder="Rua das Flores, 123"
+                          required
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-gray-500">
+                        As coletas disponíveis devem estar em um raio de até 50 km deste endereço.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="label">Cidade *</label>
+                      <input
+                        {...profileForm.register('baseLocationCity')}
+                        className="input"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="label">Estado (UF) *</label>
+                      <input
+                        {...profileForm.register('baseLocationState')}
+                        className="input"
+                        maxLength={2}
+                        required
+                        onChange={(event) => profileForm.setValue(
+                          'baseLocationState',
+                          event.target.value.toUpperCase(),
+                        )}
+                      />
+                    </div>
+                    <div>
+                      <label className="label">CEP</label>
+                      <input
+                        {...profileForm.register('baseLocationZipCode')}
+                        className="input"
+                        maxLength={9}
+                        placeholder="00000-000"
+                        onChange={(event) => {
+                          const value = event.target.value.replace(/\D/g, '');
+                          profileForm.setValue(
+                            'baseLocationZipCode',
+                            value.replace(/(\d{5})(\d)/, '$1-$2'),
+                          );
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div>
                   <label className="label">{user?.role === 'ESTABLISHMENT' ? 'CNPJ' : 'CPF'}</label>

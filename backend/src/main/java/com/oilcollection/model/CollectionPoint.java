@@ -57,6 +57,9 @@ public class CollectionPoint {
     @Column(name = "longitude", precision = 11, scale = 8)
     private BigDecimal longitude;
 
+    @Column(name = "location_verified", nullable = false)
+    private boolean locationVerified;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PointStatus status = PointStatus.ACTIVE;

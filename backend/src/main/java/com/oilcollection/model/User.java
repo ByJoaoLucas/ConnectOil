@@ -10,6 +10,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -65,6 +66,24 @@ public class User implements UserDetails {
 
     @Column(name = "establishment_zip_code", length = 10)
     private String establishmentZipCode;
+
+    @Column(name = "base_location_address", length = 255)
+    private String baseLocationAddress;
+
+    @Column(name = "base_location_city", length = 100)
+    private String baseLocationCity;
+
+    @Column(name = "base_location_state", length = 2)
+    private String baseLocationState;
+
+    @Column(name = "base_location_zip_code", length = 10)
+    private String baseLocationZipCode;
+
+    @Column(name = "base_location_latitude", precision = 10, scale = 8)
+    private BigDecimal baseLocationLatitude;
+
+    @Column(name = "base_location_longitude", precision = 11, scale = 8)
+    private BigDecimal baseLocationLongitude;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

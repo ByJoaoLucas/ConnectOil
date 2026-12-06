@@ -10,6 +10,12 @@ export interface User {
   establishmentCity?: string;
   establishmentState?: string;
   establishmentZipCode?: string;
+  baseLocationAddress?: string;
+  baseLocationCity?: string;
+  baseLocationState?: string;
+  baseLocationZipCode?: string;
+  baseLocationLatitude?: number;
+  baseLocationLongitude?: number;
   role: 'ADMIN' | 'COLLECTOR' | 'CLIENT' | 'ESTABLISHMENT';
   isActive: boolean;
   failedLoginAttempts?: number;
@@ -31,6 +37,13 @@ export interface RegisterData {
   establishmentCity?: string;
   establishmentState?: string;
   establishmentZipCode?: string;
+  baseLocationAddress?: string;
+  baseLocationCity?: string;
+  baseLocationState?: string;
+  baseLocationZipCode?: string;
+  confirmedBaseLocationLatitude?: number;
+  confirmedBaseLocationLongitude?: number;
+  baseLocationConfirmed?: boolean;
   role: 'COLLECTOR' | 'ESTABLISHMENT';
 }
 
@@ -63,6 +76,9 @@ export interface CollectionPoint {
   acceptedOilTypes?: string;
   collectorId?: string;
   collectorName?: string;
+  establishmentId?: string;
+  establishmentName?: string;
+  distanceKm?: number;
   fillPercentage: number;
   // US11 - Almost full alert
   alertAlmostFull?: boolean;

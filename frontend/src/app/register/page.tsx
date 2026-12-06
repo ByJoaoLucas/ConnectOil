@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,7 +10,8 @@ import { z } from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { BrandLogo } from '@/components/BrandLogo';
-import { MapPin, Mail, Lock, User, Phone, Eye, EyeOff, Building2, Truck, Check } from 'lucide-react';
+import type { RegisterData } from '@/types';
+import { MapPin, Mail, Lock, User, Phone, Eye, EyeOff, Building2, Truck, Check, X } from 'lucide-react';
 
 type AccountType = 'ESTABLISHMENT' | 'COLLECTOR';
 
@@ -39,6 +41,10 @@ const collectorSchema = baseSchema.extend({
   establishmentCity: z.string().optional(),
   establishmentState: z.string().optional(),
   establishmentZipCode: z.string().optional(),
+  baseLocationAddress: z.string().min(1, 'Endereço-base é obrigatório'),
+  baseLocationCity: z.string().min(1, 'Cidade é obrigatória'),
+  baseLocationState: z.string().length(2, 'Informe a sigla do estado'),
+  baseLocationZipCode: z.string().optional(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'As senhas não coincidem',
   path: ['confirmPassword'],
@@ -57,6 +63,10 @@ const establishmentSchema = baseSchema.extend({
   establishmentCity: z.string().optional(),
   establishmentState: z.string().optional(),
   establishmentZipCode: z.string().optional(),
+  baseLocationAddress: z.string().optional(),
+  baseLocationCity: z.string().optional(),
+  baseLocationState: z.string().optional(),
+  baseLocationZipCode: z.string().optional(),
   cpf: z.string().optional(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'As senhas não coincidem',
@@ -71,6 +81,11 @@ const schemaMap: Record<AccountType, z.ZodSchema> = {
 type CollectorForm = z.infer<typeof collectorSchema>;
 type EstablishmentForm = z.infer<typeof establishmentSchema>;
 type RegisterForm = CollectorForm | EstablishmentForm;
+
+const BaseLocationConfirmationMap = dynamic(
+  () => import('./BaseLocationConfirmationMap'),
+  { ssr: false },
+);
 
 const ERROR_MESSAGES: Record<string, string> = {
   EMAIL_ALREADY_EXISTS: 'Este e-mail já está cadastrado',
@@ -89,6 +104,17 @@ const ERROR_MESSAGES: Record<string, string> = {
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingRegistration, setPendingRegistration] = useState<RegisterData | null>(null);
+  const [locationCandidate, setLocationCandidate] = useState<{
+    latitude: number;
+    longitude: number;
+    granularity: string;
+    formattedAddress: string;
+  } | null>(null);
+  const [selectedBaseLocation, setSelectedBaseLocation] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
   const [accountType, setAccountType] = useState<AccountType>('COLLECTOR');
   const { register: registerUser } = useAuth();
   const router = useRouter();
@@ -113,6 +139,10 @@ export default function RegisterPage() {
       establishmentCity: '',
       establishmentState: '',
       establishmentZipCode: '',
+      baseLocationAddress: '',
+      baseLocationCity: '',
+      baseLocationState: '',
+      baseLocationZipCode: '',
     },
   });
 
@@ -129,6 +159,10 @@ export default function RegisterPage() {
       establishmentCity: '',
       establishmentState: '',
       establishmentZipCode: '',
+      baseLocationAddress: '',
+      baseLocationCity: '',
+      baseLocationState: '',
+      baseLocationZipCode: '',
       name: watch('name') || '',
       email: watch('email') || '',
       password: '',
@@ -136,38 +170,32 @@ export default function RegisterPage() {
     });
   };
 
-  const onSubmit = async (data: RegisterForm) => {
+  const submitRegistration = async (payload: RegisterData) => {
     setIsLoading(true);
     try {
-      const cleanPhoneNumber = data.phoneNumber ? data.phoneNumber.replace(/\D/g, '') : undefined;
-      const cleanCpf = data.cpf ? data.cpf.replace(/\D/g, '') : undefined;
-      // For CNPJ, keep letters and numbers, convert to uppercase (alphanumeric CNPJ support)
-      const cleanCnpj = data.cnpj ? data.cnpj.replace(/[^A-Za-z0-9]/g, '').toUpperCase() : undefined;
-      const cleanZipCode = data.establishmentZipCode ? data.establishmentZipCode.replace(/\D/g, '') : undefined;
-      const cleanState = data.establishmentState ? data.establishmentState.toUpperCase() : undefined;
-
-      const payload = {
-        name: data.name,
-        email: data.email,
-        password: data.password,
-        phoneNumber: cleanPhoneNumber,
-        role: accountType,
-        ...(accountType === 'COLLECTOR' && { cpf: cleanCpf }),
-        ...(accountType === 'ESTABLISHMENT' && {
-          cnpj: cleanCnpj,
-          establishmentName: data.establishmentName,
-          establishmentAddress: data.establishmentAddress,
-          establishmentCity: data.establishmentCity,
-          establishmentState: cleanState,
-          establishmentZipCode: cleanZipCode,
-        }),
-      };
-
       await registerUser(payload);
       toast.success('Conta criada com sucesso!');
       router.push('/dashboard');
       router.refresh();
     } catch (error: any) {
+      const response = error.response?.data;
+      const latitude = Number(response?.latitude);
+      const longitude = Number(response?.longitude);
+      if (
+        response?.errorCode === 'LOCATION_CONFIRMATION_REQUIRED'
+        && Number.isFinite(latitude)
+        && Number.isFinite(longitude)
+      ) {
+        setPendingRegistration(payload);
+        setLocationCandidate({
+          latitude,
+          longitude,
+          granularity: response.granularity || 'APPROXIMATE',
+          formattedAddress: response.formattedAddress || '',
+        });
+        setSelectedBaseLocation({ latitude, longitude });
+        return;
+      }
       const errorCode = error.response?.data?.errorCode || error.response?.data?.error;
       const message = errorCode && ERROR_MESSAGES[errorCode]
         ? ERROR_MESSAGES[errorCode]
@@ -176,6 +204,51 @@ export default function RegisterPage() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const onSubmit = async (data: RegisterForm) => {
+    const cleanPhoneNumber = data.phoneNumber ? data.phoneNumber.replace(/\D/g, '') : undefined;
+    const cleanCpf = data.cpf ? data.cpf.replace(/\D/g, '') : undefined;
+    const cleanCnpj = data.cnpj ? data.cnpj.replace(/[^A-Za-z0-9]/g, '').toUpperCase() : undefined;
+    const cleanZipCode = data.establishmentZipCode ? data.establishmentZipCode.replace(/\D/g, '') : undefined;
+    const cleanState = data.establishmentState ? data.establishmentState.toUpperCase() : undefined;
+    const cleanBaseState = data.baseLocationState ? data.baseLocationState.toUpperCase() : undefined;
+    const cleanBaseZipCode = data.baseLocationZipCode ? data.baseLocationZipCode.replace(/\D/g, '') : undefined;
+
+    const payload = {
+      name: data.name,
+      email: data.email,
+      password: data.password,
+      phoneNumber: cleanPhoneNumber,
+      role: accountType,
+      ...(accountType === 'COLLECTOR' && {
+        cpf: cleanCpf,
+        baseLocationAddress: data.baseLocationAddress,
+        baseLocationCity: data.baseLocationCity,
+        baseLocationState: cleanBaseState,
+        baseLocationZipCode: cleanBaseZipCode,
+      }),
+      ...(accountType === 'ESTABLISHMENT' && {
+        cnpj: cleanCnpj,
+        establishmentName: data.establishmentName,
+        establishmentAddress: data.establishmentAddress,
+        establishmentCity: data.establishmentCity,
+        establishmentState: cleanState,
+        establishmentZipCode: cleanZipCode,
+      }),
+    };
+
+    await submitRegistration(payload);
+  };
+
+  const confirmBaseLocation = async () => {
+    if (!pendingRegistration || !selectedBaseLocation) return;
+    await submitRegistration({
+      ...pendingRegistration,
+      confirmedBaseLocationLatitude: selectedBaseLocation.latitude,
+      confirmedBaseLocationLongitude: selectedBaseLocation.longitude,
+      baseLocationConfirmed: true,
+    });
   };
 
   const getPasswordRequirements = () => [
@@ -212,6 +285,61 @@ export default function RegisterPage() {
               }}
             />
             {errors.cpf && <p className="error-message">{errors.cpf.message}</p>}
+          </div>
+          <div>
+            <label htmlFor="baseLocationAddress" className="label">Endereço-base do coletor *</label>
+            <div className="relative">
+              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+              <input
+                {...register('baseLocationAddress')}
+                id="baseLocationAddress"
+                autoComplete="street-address"
+                className={`input pl-10 ${errors.baseLocationAddress ? 'input-error' : ''}`}
+                placeholder="Rua das Flores, 123"
+                disabled={isLoading}
+              />
+            </div>
+            {errors.baseLocationAddress && <p className="error-message">{errors.baseLocationAddress.message}</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="baseLocationCity" className="label">Cidade *</label>
+              <input
+                {...register('baseLocationCity')}
+                id="baseLocationCity"
+                className={`input ${errors.baseLocationCity ? 'input-error' : ''}`}
+                placeholder="João Pessoa"
+                disabled={isLoading}
+              />
+              {errors.baseLocationCity && <p className="error-message">{errors.baseLocationCity.message}</p>}
+            </div>
+            <div>
+              <label htmlFor="baseLocationState" className="label">Estado *</label>
+              <input
+                {...register('baseLocationState')}
+                id="baseLocationState"
+                maxLength={2}
+                className={`input ${errors.baseLocationState ? 'input-error' : ''}`}
+                placeholder="PB"
+                disabled={isLoading}
+              />
+              {errors.baseLocationState && <p className="error-message">{errors.baseLocationState.message}</p>}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="baseLocationZipCode" className="label">CEP</label>
+            <input
+              {...register('baseLocationZipCode')}
+              id="baseLocationZipCode"
+              maxLength={9}
+              className="input"
+              placeholder="00000-000"
+              disabled={isLoading}
+              onChange={(e) => {
+                const value = e.target.value.replace(/\D/g, '');
+                setValue('baseLocationZipCode', value.replace(/(\d{5})(\d)/, '$1-$2'));
+              }}
+            />
           </div>
         </>
       );
@@ -555,6 +683,76 @@ export default function RegisterPage() {
               </p>
             </div>
           </div>
+          {locationCandidate && selectedBaseLocation && (
+            <div
+              className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="confirm-base-location-title"
+            >
+              <div className="w-full max-w-2xl rounded-xl bg-white p-5 shadow-2xl">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 id="confirm-base-location-title" className="text-lg font-semibold text-gray-900">
+                      Confirme sua localização-base
+                    </h2>
+                    <p className="mt-1 text-sm text-gray-600">
+                      O Google encontrou apenas uma localização aproximada. Clique no mapa para marcar o ponto correto.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Fechar confirmação de localização"
+                    className="rounded p-1 text-gray-500 hover:bg-gray-100"
+                    onClick={() => {
+                      setLocationCandidate(null);
+                      setPendingRegistration(null);
+                      setSelectedBaseLocation(null);
+                    }}
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                {locationCandidate.formattedAddress && (
+                  <p className="mt-3 text-sm text-gray-700">
+                    Sugestão do Google: {locationCandidate.formattedAddress}
+                  </p>
+                )}
+                <div className="mt-4">
+                  <BaseLocationConfirmationMap
+                    candidate={locationCandidate}
+                    selected={selectedBaseLocation}
+                    onSelect={setSelectedBaseLocation}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-gray-500">
+                  Marcador amarelo: sugestão do Google. Marcador azul: localização escolhida. Precisão informada: {locationCandidate.granularity}.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-end gap-3">
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    disabled={isLoading}
+                    onClick={() => {
+                      setLocationCandidate(null);
+                      setPendingRegistration(null);
+                      setSelectedBaseLocation(null);
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={isLoading}
+                    onClick={confirmBaseLocation}
+                  >
+                    {isLoading ? 'Criando conta...' : 'Confirmar localização e continuar'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

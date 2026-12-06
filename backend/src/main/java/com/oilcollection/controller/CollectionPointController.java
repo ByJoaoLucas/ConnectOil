@@ -76,6 +76,14 @@ public class CollectionPointController {
         return ResponseEntity.ok(pointService.getActivePointsByCollector(collectorId));
     }
 
+    @GetMapping("/nearby")
+    @PreAuthorize("hasRole('COLLECTOR')")
+    @Operation(summary = "Get active establishment collection points within 50 km of the collector")
+    public ResponseEntity<List<CollectionPointDTO>> getNearbyActivePoints(
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(pointService.getNearbyActivePoints(currentUser));
+    }
+
     @GetMapping("/near-full")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Get near-full collection points")

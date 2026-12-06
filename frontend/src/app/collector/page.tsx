@@ -58,9 +58,15 @@ export default function CollectorDashboardPage() {
   const [selectedPoint, setSelectedPoint] = useState<CollectionPoint | null>(null);
   const [showPointDetail, setShowPointDetail] = useState(false);
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number } | null>(null);
+  const hasBaseLocation = Boolean(user?.baseLocationAddress?.trim());
 
   // Fetch schedules for current collector
-  const { data: schedulesData, isLoading: schedulesLoading, refetch: refetchSchedules } = useQuery({
+  const {
+    data: schedulesData,
+    isLoading: schedulesLoading,
+    error: schedulesError,
+    refetch: refetchSchedules,
+  } = useQuery({
     queryKey: ['collectorSchedules', user?.id, dateFilter, cityFilter, stateFilter],
     queryFn: () => schedulesApi.getMySchedules({
       date: dateFilter,
@@ -71,11 +77,16 @@ export default function CollectorDashboardPage() {
     refetchInterval: COLLECTOR_DASHBOARD_REFRESH_INTERVAL,
   });
 
-  // Fetch all active collection points
-  const { data: pointsData, isLoading: pointsLoading } = useQuery({
+  // Fetch active establishment collection points within the collector's 50 km radius.
+  const {
+    data: pointsData,
+    isLoading: pointsLoading,
+    error: pointsError,
+    refetch: refetchPoints,
+  } = useQuery({
     queryKey: ['collectorPoints', user?.id],
-    queryFn: () => collectionPointsApi.getActiveByCollector(user?.id || ''),
-    enabled: !!user?.id && user.role === 'COLLECTOR',
+    queryFn: () => collectionPointsApi.getNearby(),
+    enabled: !!user?.id && user.role === 'COLLECTOR' && hasBaseLocation,
   });
 
   const schedules: CollectionSchedule[] = (schedulesData?.data || [])
@@ -154,10 +165,14 @@ export default function CollectorDashboardPage() {
   });
 
   // Manual refresh
-  const handleRefresh = useCallback(() => {
-    refetchSchedules();
-    toast.success('Atualizado');
-  }, [refetchSchedules]);
+  const handleRefresh = useCallback(async () => {
+    const results = await Promise.all([refetchSchedules(), refetchPoints()]);
+    if (results.some((result) => result.error)) {
+      toast.error('Não foi possível atualizar todos os dados. Verifique a conexão e tente novamente.');
+      return;
+    }
+    toast.success('Painel atualizado');
+  }, [refetchPoints, refetchSchedules]);
 
   // Handle schedule actions
   const handleConfirm = (id: string) => {
@@ -276,6 +291,100 @@ export default function CollectorDashboardPage() {
         <StatCard title="Pontos Ativos" value={stats.totalPoints} icon={<MapPin className="w-5 h-5" />} color="text-purple-600" bgColor="bg-purple-100" />
       </div>
 
+      {!user.baseLocationAddress ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+        >
+          <p>
+            Para realizar coletas, informe sua localização-base no perfil. Sem ela, não é possível validar o raio permitido de 50 km.
+          </p>
+          <button type="button" className="font-semibold underline" onClick={() => router.push('/profile')}>
+            Cadastrar localização
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          <p>
+            Coletas permitidas em um raio de até 50 km, em linha reta, do endereço-base:
+            {' '}{[user.baseLocationAddress, user.baseLocationCity, user.baseLocationState].filter(Boolean).join(', ')}.
+          </p>
+          <button type="button" className="font-medium underline" onClick={() => router.push('/profile')}>
+            Atualizar localização
+          </button>
+        </div>
+      )}
+
+      <section className="card" aria-labelledby="nearby-establishments-heading">
+        <div className="card-header flex items-center justify-between gap-3">
+          <div>
+            <h2 id="nearby-establishments-heading" className="text-lg font-semibold text-gray-900">
+              Estabelecimentos próximos
+            </h2>
+            <p className="text-sm text-gray-500">Pontos de coleta ativos em até 50 km da sua localização-base</p>
+          </div>
+          <MapPin className="h-5 w-5 shrink-0 text-primary-600" aria-hidden="true" />
+        </div>
+        <div className="card-body">
+          {pointsLoading ? (
+            <div className="flex h-24 items-center justify-center" role="status">
+              <div className="spinner h-7 w-7" />
+              <span className="sr-only">Buscando estabelecimentos próximos</span>
+            </div>
+          ) : pointsError ? (
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              Não foi possível buscar os estabelecimentos próximos. Verifique a conexão e tente atualizar o painel.
+            </div>
+          ) : !hasBaseLocation ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              Cadastre sua localização-base no perfil para buscar estabelecimentos próximos.
+            </p>
+          ) : points.length === 0 ? (
+            <p className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+              Nenhum estabelecimento foi encontrado em um raio de 50 km da sua localização-base.
+            </p>
+          ) : (
+            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {points.map((point) => (
+                <li key={point.id} className="rounded-lg border border-gray-200 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-gray-900">
+                        {point.establishmentName || 'Estabelecimento'}
+                      </p>
+                      <p className="mt-1 text-sm text-gray-600">{point.name}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-800">
+                      {point.distanceKm?.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km
+                    </span>
+                  </div>
+                  <p className="mt-3 flex items-start gap-2 text-sm text-gray-600">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                    <span>
+                      {[point.address, point.neighborhood, `${point.city}/${point.state}`].filter(Boolean).join(', ')}
+                    </span>
+                  </p>
+                  {point.contactName && (
+                    <p className="mt-2 text-sm text-gray-600">Contato: {point.contactName}</p>
+                  )}
+                  {point.contactPhone && (
+                    <a
+                      className="mt-1 inline-block text-sm font-medium text-primary-700 hover:underline"
+                      href={`tel:${point.contactPhone.replace(/\D/g, '')}`}
+                    >
+                      {point.contactPhone}
+                    </a>
+                  )}
+                  {point.operatingHours && (
+                    <p className="mt-2 text-xs text-gray-500">Funcionamento: {point.operatingHours}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
       {/* Filters */}
       <div className="card">
         <div className="card-body">
@@ -325,6 +434,10 @@ export default function CollectorDashboardPage() {
               schedules={schedules}
               points={points}
               getPointForSchedule={getPointForSchedule}
+              isLoading={schedulesLoading}
+              error={schedulesError}
+              onRetry={handleRefresh}
+              hasBaseLocation={hasBaseLocation}
               onConfirm={handleConfirm}
               onAccept={handleAccept}
               onStart={handleStart}
@@ -341,6 +454,15 @@ export default function CollectorDashboardPage() {
             <MapView
               points={points}
               schedules={schedules}
+              isLoading={pointsLoading}
+              error={pointsError}
+              onRetry={handleRefresh}
+              hasBaseLocation={hasBaseLocation}
+              baseLocation={
+                user.baseLocationLatitude != null && user.baseLocationLongitude != null
+                  ? { lat: user.baseLocationLatitude, lng: user.baseLocationLongitude }
+                  : null
+              }
               selectedPoint={selectedPoint}
               onSelectPoint={(point) => {
                 setSelectedPoint(point);
@@ -374,6 +496,10 @@ function ScheduleListView({
   schedules,
   points,
   getPointForSchedule,
+  isLoading,
+  error,
+  onRetry,
+  hasBaseLocation,
   onConfirm,
   onAccept,
   onStart,
@@ -389,6 +515,10 @@ function ScheduleListView({
   schedules: CollectionSchedule[];
   points: CollectionPoint[];
   getPointForSchedule: (schedule: CollectionSchedule) => CollectionPoint | undefined;
+  isLoading: boolean;
+  error: unknown;
+  onRetry: () => void;
+  hasBaseLocation: boolean;
   onConfirm: (id: string) => void;
   onAccept: (id: string) => void;
   onStart: (id: string) => void;
@@ -401,6 +531,25 @@ function ScheduleListView({
   isArriving: boolean;
   isCancelling: boolean;
 }) {
+  if (isLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center" role="status">
+        <div className="spinner w-8 h-8" />
+        <span className="sr-only">Carregando agendamentos</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div role="alert" className="py-12 text-center">
+        <AlertCircle className="mx-auto mb-4 h-10 w-10 text-red-500" />
+        <p className="text-gray-700">Não foi possível carregar os agendamentos.</p>
+        <button type="button" onClick={onRetry} className="btn-outline mt-4">Tentar novamente</button>
+      </div>
+    );
+  }
+
   if (schedules.length === 0) {
     return (
       <div className="text-center py-12">
@@ -471,7 +620,8 @@ function ScheduleListView({
                         onClick={() => schedule.collectorId
                           ? onConfirm(schedule.id)
                           : onAccept(schedule.id)}
-                        disabled={isActionLoading}
+                        disabled={isActionLoading || !hasBaseLocation}
+                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
                         className="btn-primary text-sm px-3 py-1.5"
                       >
                         <CheckCircle className="w-3.5 h-3.5 mr-1" />
@@ -481,7 +631,8 @@ function ScheduleListView({
                     {['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && (
                       <button
                         onClick={() => onStart(schedule.id)}
-                        disabled={isActionLoading}
+                        disabled={isActionLoading || !hasBaseLocation}
+                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
                         className="btn-warning text-sm px-3 py-1.5"
                       >
                         <Truck className="w-3.5 h-3.5 mr-1" />
@@ -491,7 +642,8 @@ function ScheduleListView({
                     {schedule.status === 'EN_ROUTE' && (
                       <button
                         onClick={() => onArrive(schedule.id)}
-                        disabled={isActionLoading}
+                        disabled={isActionLoading || !hasBaseLocation}
+                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
                         className="btn-primary text-sm px-3 py-1.5"
                       >
                         <MapPin className="w-3.5 h-3.5 mr-1" />
@@ -501,7 +653,8 @@ function ScheduleListView({
                     {schedule.status === 'IN_PROGRESS' && (
                       <button
                         onClick={() => onComplete(schedule.id)}
-                        disabled={isActionLoading}
+                        disabled={isActionLoading || !hasBaseLocation}
+                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
                         className="btn-success text-sm px-3 py-1.5"
                       >
                         <CheckCircle className="w-3.5 h-3.5 mr-1" />
@@ -518,18 +671,15 @@ function ScheduleListView({
                         Cancelar
                       </button>
                     )}
-                    <button
-                      onClick={() => {
-                        const point = getPointForSchedule(schedule);
-                        if (point) {
-                          window.open(`https://www.google.com/maps/dir/?api=1&destination=${point.latitude},${point.longitude}`, '_blank');
-                        }
-                      }}
+                    <a
+                      href={getDirectionsUrl(point, schedule)}
+                      target="_blank"
+                      rel="noreferrer"
                       className="btn-outline text-sm px-3 py-1.5"
                     >
                       <Navigation className="w-3.5 h-3.5 mr-1" />
                       Rota
-                    </button>
+                    </a>
                   </div>
                 </td>
               </tr>
@@ -544,20 +694,27 @@ function ScheduleListView({
 function MapView({
   points,
   schedules,
+  isLoading,
+  error,
+  onRetry,
+  hasBaseLocation,
+  baseLocation,
   selectedPoint,
   onSelectPoint,
   mapCenter,
 }: {
   points: CollectionPoint[];
   schedules: CollectionSchedule[];
+  isLoading: boolean;
+  error: unknown;
+  onRetry: () => void;
+  hasBaseLocation: boolean;
+  baseLocation: { lat: number; lng: number } | null;
   selectedPoint: CollectionPoint | null;
   onSelectPoint: (point: CollectionPoint | null) => void;
   mapCenter: { lat: number; lng: number } | null;
 }) {
-  const pointsWithSchedules = points.filter((point) =>
-    schedules.some((schedule) => schedule.collectionPointId === point.id),
-  );
-  const pointsWithCoordinates = pointsWithSchedules.filter(
+  const pointsWithCoordinates = points.filter(
     (point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude),
   );
 
@@ -568,21 +725,31 @@ function MapView({
           points={pointsWithCoordinates}
           selectedPointId={selectedPoint?.id}
           center={mapCenter}
+          baseLocation={baseLocation}
           onSelectPoint={onSelectPoint}
         />
       </div>
       <aside className="max-h-[450px] overflow-y-auto rounded-lg border border-gray-200 bg-white">
         <div className="border-b border-gray-100 px-4 py-3">
-          <h3 className="font-semibold text-gray-900">Pontos com agendamento</h3>
+          <h3 className="font-semibold text-gray-900">Estabelecimentos próximos</h3>
           <p className="text-sm text-gray-500">
-            {pointsWithSchedules.length} ponto(s) · {pointsWithCoordinates.length} no mapa
+            {points.length} estabelecimento(s) · {pointsWithCoordinates.length} no mapa
           </p>
         </div>
-        {pointsWithSchedules.length === 0 ? (
-          <p className="p-4 text-sm text-gray-500">Nenhum ponto com agendamento nos filtros selecionados.</p>
+          {isLoading ? (
+            <p role="status" className="p-4 text-sm text-gray-500">Carregando pontos no mapa...</p>
+          ) : error ? (
+            <div role="alert" className="p-4 text-sm text-red-700">
+              Não foi possível carregar os pontos de coleta.
+              <button type="button" className="ml-2 underline" onClick={onRetry}>Tentar novamente</button>
+            </div>
+          ) : !hasBaseLocation ? (
+          <p className="p-4 text-sm text-amber-800">Cadastre sua localização-base para buscar estabelecimentos próximos.</p>
+        ) : points.length === 0 ? (
+          <p className="p-4 text-sm text-gray-500">Nenhum estabelecimento encontrado em um raio de 50 km.</p>
         ) : (
           <ul className="divide-y divide-gray-100">
-            {pointsWithSchedules.map((point) => {
+            {points.map((point) => {
               const pointSchedules = schedules.filter((schedule) => schedule.collectionPointId === point.id);
               const hasCoordinates = Number.isFinite(point.latitude) && Number.isFinite(point.longitude);
               const address = [point.address, point.neighborhood, `${point.city}/${point.state}`]
@@ -597,12 +764,22 @@ function MapView({
                     className="w-full text-left disabled:cursor-default"
                   >
                     <span className="flex items-start justify-between gap-2">
-                      <span className="font-medium text-gray-900">{point.name}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-gray-900">
+                          {point.establishmentName || 'Estabelecimento'}
+                        </span>
+                        <span className="block text-xs text-gray-500">{point.name}</span>
+                      </span>
                       <span className="shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700">
                         {pointSchedules.length} coleta(s)
                       </span>
                     </span>
                     <span className="mt-1 block text-sm text-gray-500">{address}</span>
+                    {point.distanceKm != null && (
+                      <span className="mt-2 block text-xs font-medium text-primary-700">
+                        {point.distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km da sua localização-base
+                      </span>
+                    )}
                     {!hasCoordinates && (
                       <span className="mt-1 block text-xs text-amber-700">Coordenadas não cadastradas</span>
                     )}
@@ -628,6 +805,20 @@ function MapView({
       </aside>
     </div>
   );
+}
+
+function getDirectionsUrl(point: CollectionPoint | undefined, schedule: CollectionSchedule) {
+  const latitude = point?.latitude;
+  const longitude = point?.longitude;
+  const destination = Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? `${latitude},${longitude}`
+    : [
+        point?.address || schedule.collectionPointAddress,
+        point?.neighborhood || schedule.collectionPointNeighborhood,
+        point?.city || schedule.collectionPointCity,
+        point?.state || schedule.collectionPointState,
+      ].filter(Boolean).join(', ');
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
 }
 
 function PointDetailModal({

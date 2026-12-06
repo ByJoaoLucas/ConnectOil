@@ -75,6 +75,8 @@ public class CollectionPointDTO {
 
     private String establishmentName;
 
+    private Double distanceKm;
+
     // US11 - Almost full alert fields
     private Boolean alertAlmostFull;
 

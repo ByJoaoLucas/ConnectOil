@@ -40,6 +40,7 @@ public class CollectionRecordService {
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final SystemConfigService systemConfigService;
+    private final CollectionProximityService proximityService;
 
     private static final String CONFIRMATION_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final int CONFIRMATION_CODE_LENGTH = 8;
@@ -169,6 +170,9 @@ public class CollectionRecordService {
         }
         if (createdBy.getRole() == User.UserRole.COLLECTOR && !createdBy.getId().equals(collector.getId())) {
             throw new BusinessException("Você só pode registrar suas próprias coletas", "UNAUTHORIZED_ACTION");
+        }
+        if (createdBy.getRole() == User.UserRole.COLLECTOR) {
+            proximityService.ensureWithinRange(createdBy, point);
         }
 
         CollectionSchedule schedule = null;

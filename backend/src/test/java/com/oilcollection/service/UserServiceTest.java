@@ -1,6 +1,7 @@
 package com.oilcollection.service;
 
 import com.oilcollection.dto.UserDTO;
+import com.oilcollection.dto.ProfileUpdateDTO;
 import com.oilcollection.exception.BusinessException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.User;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +39,9 @@ class UserServiceTest {
 
     @Mock
     private AuditLogService auditLogService;
+
+    @Mock
+    private GoogleMapsGeocodingService geocodingService;
 
     @Mock
     private HttpServletRequest httpRequest;
@@ -204,6 +209,30 @@ class UserServiceTest {
         assertTrue(result.getIsActive());
         verify(userRepository).save(any(User.class));
         verify(auditLogService).logCreate(eq("USER"), any(UUID.class), eq(adminUser), anyString(), eq("127.0.0.1"), eq("test-agent"));
+    }
+
+    @Test
+    void updateOwnProfile_GeocodesAndStoresCollectorBaseLocation() {
+        ProfileUpdateDTO request = new ProfileUpdateDTO();
+        request.setName("Coletor Atualizado");
+        request.setEmail(testUser.getEmail());
+        request.setPhoneNumber("83999999999");
+        request.setBaseLocationAddress("Rua Base, 123");
+        request.setBaseLocationCity("João Pessoa");
+        request.setBaseLocationState("pb");
+        request.setBaseLocationZipCode("58000000");
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(geocodingService.geocode("Rua Base, 123", "João Pessoa", "PB", "58000000", "Brasil"))
+                .thenReturn(new GeoCoordinate(BigDecimal.valueOf(-7.1), BigDecimal.valueOf(-34.8)));
+        when(userRepository.save(testUser)).thenReturn(testUser);
+
+        UserDTO result = userService.updateOwnProfile(request, testUser, "127.0.0.1", "test-agent");
+
+        assertEquals("Rua Base, 123", result.getBaseLocationAddress());
+        assertEquals("PB", result.getBaseLocationState());
+        assertEquals(BigDecimal.valueOf(-7.1), result.getBaseLocationLatitude());
+        verify(auditLogService).logUpdate(eq("USER"), eq(testUser.getId()), eq(testUser), anyString(),
+                anyString(), eq("127.0.0.1"), eq("test-agent"));
     }
 
     @Test

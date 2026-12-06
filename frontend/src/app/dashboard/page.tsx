@@ -1,9 +1,12 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { dashboardApi, schedulesApi, recordsApi } from '@/lib/api';
 import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
+import toast from 'react-hot-toast';
 import {
   MapPin,
   Calendar,
@@ -61,17 +64,26 @@ function StatsCard({ title, value, icon, color, bgColor, trend, secondary }: Sta
   );
 }
 
-function RecentSchedules({ schedules, userRole }: { schedules: CollectionSchedule[]; userRole: string }) {
+function RecentSchedules({
+  schedules,
+  userRole,
+  hasBaseLocation,
+}: {
+  schedules: CollectionSchedule[];
+  userRole: string;
+  hasBaseLocation: boolean;
+}) {
+  const router = useRouter();
   const queryClient = useQueryClient();
 
-  const getStatusConfig = (status: ScheduleStatus) => {
+  const getStatusConfig = (schedule: CollectionSchedule) => {
+    const { status } = schedule;
     // Use centralized labels from types
     const label = SCHEDULE_STATUS_LABELS[status];
     const colorClass = SCHEDULE_STATUS_COLORS[status].replace('bg-', 'badge-').replace(' text-', '-');
 
-    // Map status to action for collector
     const actionMap: Record<ScheduleStatus, string | null> = {
-      PENDING: 'Aceitar',
+      PENDING: schedule.collectorId ? 'Confirmar' : 'Aceitar',
       CONFIRMED: 'Iniciar',
       ASSIGNED: 'Iniciar',
       EN_ROUTE: 'Chegar',
@@ -87,6 +99,7 @@ function RecentSchedules({ schedules, userRole }: { schedules: CollectionSchedul
   const getActionIcon = (action: string | null) => {
     switch (action) {
       case 'Aceitar': return <CheckCheck className="w-4 h-4" />;
+      case 'Confirmar': return <CheckCircle className="w-4 h-4" />;
       case 'Iniciar': return <Play className="w-4 h-4" />;
       case 'Chegar': return <Truck className="w-4 h-4" />;
       case 'Concluir': return <CheckCircle className="w-4 h-4" />;
@@ -94,48 +107,72 @@ function RecentSchedules({ schedules, userRole }: { schedules: CollectionSchedul
     }
   };
 
+  const invalidateScheduleQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
+    queryClient.invalidateQueries({ queryKey: ['schedules'] });
+    queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+  };
   const confirmMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.confirm(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
-      queryClient.invalidateQueries({ queryKey: ['schedules'] });
+      invalidateScheduleQueries();
+      toast.success('Agendamento confirmado!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao confirmar agendamento');
+    },
+  });
+
+  const acceptMutation = useMutation({
+    mutationFn: (id: string) => schedulesApi.accept(id),
+    onSuccess: () => {
+      invalidateScheduleQueries();
+      toast.success('Coleta aceita!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao aceitar coleta');
     },
   });
 
   const startMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.start(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
-      queryClient.invalidateQueries({ queryKey: ['schedules'] });
+      invalidateScheduleQueries();
+      toast.success('Deslocamento iniciado!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao iniciar deslocamento');
     },
   });
 
   const arriveMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.arrive(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
-      queryClient.invalidateQueries({ queryKey: ['schedules'] });
+      invalidateScheduleQueries();
+      toast.success('Chegada registrada. Registre o volume coletado para finalizar.');
     },
-  });
-
-  const completeMutation = useMutation({
-    mutationFn: (id: string) => schedulesApi.complete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
-      queryClient.invalidateQueries({ queryKey: ['schedules'] });
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao registrar chegada');
     },
   });
 
   const handleScheduleAction = async (scheduleId: string, action: string) => {
+    if (!hasBaseLocation) {
+      toast.error('Cadastre sua localização-base no perfil antes de realizar coletas.');
+      router.push('/profile');
+      return;
+    }
+
     try {
       switch (action) {
-        case 'Aceitar': await confirmMutation.mutateAsync(scheduleId); break;
+        case 'Aceitar': await acceptMutation.mutateAsync(scheduleId); break;
+        case 'Confirmar': await confirmMutation.mutateAsync(scheduleId); break;
         case 'Iniciar': await startMutation.mutateAsync(scheduleId); break;
         case 'Chegar': await arriveMutation.mutateAsync(scheduleId); break;
-        case 'Concluir': await completeMutation.mutateAsync(scheduleId); break;
+        case 'Concluir': router.push(`/collector/complete/${scheduleId}`); break;
       }
-    } catch (error) {
-      console.error('Erro ao executar ação:', error);
+    } catch {
+      // Mutation error callbacks show the API message to the user.
     }
   };
 
@@ -143,7 +180,7 @@ function RecentSchedules({ schedules, userRole }: { schedules: CollectionSchedul
     <div className="card">
       <div className="card-header">
         <h3 className="text-lg font-semibold text-gray-900">
-          {userRole === 'COLLECTOR' ? 'Meus Agendamentos Atribuídos' : 'Próximos Agendamentos'}
+          {userRole === 'COLLECTOR' ? 'Agendamentos disponíveis e atribuídos' : 'Próximos Agendamentos'}
         </h3>
       </div>
       <div className="card-body p-0">
@@ -167,9 +204,11 @@ function RecentSchedules({ schedules, userRole }: { schedules: CollectionSchedul
                 </tr>
               ) : (
                 schedules.slice(0, 5).map((schedule) => {
-                  const statusConfig = getStatusConfig(schedule.status);
+                  const statusConfig = getStatusConfig(schedule);
                   const showAction = userRole === 'COLLECTOR' && statusConfig.action &&
-                    ['PENDING', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status);
+                    ['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status);
+                  const actionPending = confirmMutation.isPending || acceptMutation.isPending
+                    || startMutation.isPending || arriveMutation.isPending;
                   return (
                     <tr key={schedule.id}>
                       <td className="font-medium text-gray-900">{schedule.collectionPointName}</td>
@@ -191,7 +230,8 @@ function RecentSchedules({ schedules, userRole }: { schedules: CollectionSchedul
                             <button
                               onClick={() => handleScheduleAction(schedule.id, statusConfig.action!)}
                               className="btn btn-primary btn-sm"
-                              disabled={false}
+                              disabled={!hasBaseLocation || actionPending}
+                              title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
                             >
                               {getActionIcon(statusConfig.action)} {statusConfig.action}
                             </button>
@@ -542,6 +582,7 @@ function CollectorStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const hasBaseLocation = Boolean(user?.baseLocationAddress?.trim());
 
   const { data: statsData, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboardStats'],
@@ -549,11 +590,13 @@ export default function DashboardPage() {
   });
 
   const { data: schedulesData } = useQuery({
-    queryKey: ['schedules'],
+    queryKey: ['schedules', user?.role, user?.id],
     queryFn: () => {
-      // Use role-appropriate endpoint
+      if (user?.role === 'COLLECTOR') return schedulesApi.getMySchedules();
+      if (user?.role === 'ESTABLISHMENT') return schedulesApi.getEstablishmentSchedulesList();
       return schedulesApi.getAllList();
     },
+    enabled: Boolean(user),
   });
 
   const { data: recordsData } = useQuery({
@@ -572,7 +615,8 @@ export default function DashboardPage() {
   let userRecords = allRecords;
 
   if (user?.role === 'COLLECTOR') {
-    userSchedules = allSchedules.filter((s: CollectionSchedule) => s.collectorId === user.id);
+    // The collector endpoint includes both assigned schedules and available pending ones.
+    userSchedules = allSchedules;
     userRecords = allRecords.filter((r: CollectionRecord) => r.collectorId === user.id);
   } else if (user?.role === 'ESTABLISHMENT') {
     // For establishment, we'd need to filter by their points
@@ -631,9 +675,16 @@ export default function DashboardPage() {
         </>
       )}
 
+      {user?.role === 'COLLECTOR' && !hasBaseLocation && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <p>Cadastre sua localização-base para aceitar e realizar coletas dentro do raio permitido de 50 km.</p>
+          <Link href="/profile" className="font-semibold underline">Cadastrar localização</Link>
+        </div>
+      )}
+
       {user?.role !== 'ADMIN' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} />
+          <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} hasBaseLocation={hasBaseLocation} />
           <RecentRecords records={userRecords} userRole={user?.role || ''} />
         </div>
       )}

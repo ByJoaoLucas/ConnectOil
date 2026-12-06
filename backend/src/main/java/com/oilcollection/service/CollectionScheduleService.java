@@ -39,6 +39,7 @@ public class CollectionScheduleService {
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final SystemConfigService systemConfigService;
+    private final CollectionProximityService proximityService;
 
     private static final String LOG_PREFIX = "[CollectionScheduleService]";
 
@@ -458,6 +459,7 @@ public class CollectionScheduleService {
             log.warn("{} Tentativa de confirmar agendamento não atribuído ao coletor: {} (coletor do agendamento: {})", LOG_PREFIX, id, schedule.getCollector() != null ? schedule.getCollector().getId() : "null");
             throw new BusinessException("Você só pode confirmar agendamentos atribuídos a você", "UNAUTHORIZED_ACTION");
         }
+        proximityService.ensureWithinRange(confirmedBy, schedule.getCollectionPoint());
 
         if (schedule.getStatus() != CollectionSchedule.ScheduleStatus.PENDING) {
             log.warn("{} Tentativa de confirmar agendamento com status inválido: {} (status: {})", LOG_PREFIX, id, schedule.getStatus());
@@ -510,6 +512,7 @@ public class CollectionScheduleService {
             log.warn("{} Tentativa de aceitar agendamento já atribuído: {} (coletor: {})", LOG_PREFIX, id, schedule.getCollector().getName());
             throw new BusinessException("Esta coleta já foi aceita por outro coletor", "SCHEDULE_ALREADY_ASSIGNED");
         }
+        proximityService.ensureWithinRange(acceptedBy, schedule.getCollectionPoint());
 
         String oldValues = toJson(schedule);
 
@@ -552,6 +555,9 @@ public class CollectionScheduleService {
             log.warn("{} Tentativa de iniciar agendamento com status inválido: {} (status: {})", LOG_PREFIX, id, schedule.getStatus());
             throw new BusinessException("Agendamento deve estar atribuído ou pendente para iniciar", "INVALID_STATUS_TRANSITION");
         }
+        if (startedBy.getRole() == User.UserRole.COLLECTOR) {
+            proximityService.ensureWithinRange(startedBy, schedule.getCollectionPoint());
+        }
 
         String oldValues = toJson(schedule);
 
@@ -587,6 +593,9 @@ public class CollectionScheduleService {
             log.warn("{} Tentativa de registrar chegada com status inválido: {} (status: {})", LOG_PREFIX, id, schedule.getStatus());
             throw new BusinessException("Agendamento deve estar em rota para chegar ao ponto", "INVALID_STATUS_TRANSITION");
         }
+        if (arrivedBy.getRole() == User.UserRole.COLLECTOR) {
+            proximityService.ensureWithinRange(arrivedBy, schedule.getCollectionPoint());
+        }
 
         String oldValues = toJson(schedule);
 
@@ -615,6 +624,9 @@ public class CollectionScheduleService {
         if (schedule.getStatus() != CollectionSchedule.ScheduleStatus.IN_PROGRESS) {
             log.warn("{} Tentativa de concluir agendamento com status inválido: {} (status: {})", LOG_PREFIX, id, schedule.getStatus());
             throw new BusinessException("Agendamento deve estar em andamento para concluir", "INVALID_STATUS_TRANSITION");
+        }
+        if (completedBy.getRole() == User.UserRole.COLLECTOR) {
+            proximityService.ensureWithinRange(completedBy, schedule.getCollectionPoint());
         }
 
         // US05 - Obrigatoriedade do registro da pesagem antes de concluir
