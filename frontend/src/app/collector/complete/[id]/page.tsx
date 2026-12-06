@@ -41,31 +41,27 @@ import { z } from 'zod';
 interface CompletionFormData {
   volumeCollectedLiters: number;
   oilType: string;
-  containerCount?: number;
-  containerType?: string;
-  qualityRating?: number;
+  containerCount: number;
+  containerType: string;
+  qualityRating: number;
   temperatureCelsius?: number;
   phLevel?: number;
   contaminationPercentage?: number;
   photos?: string;
   notes?: string;
-  gpsLatitude?: number;
-  gpsLongitude?: number;
 }
 
 const completionSchema = z.object({
   volumeCollectedLiters: z.number().min(0.1, 'Volume deve ser maior que 0'),
   oilType: z.string().min(1, 'Tipo de óleo é obrigatório'),
-  containerCount: z.number().int().min(1).optional(),
-  containerType: z.string().optional(),
-  qualityRating: z.number().min(1).max(5).optional(),
+  containerCount: z.number().int().min(1, 'Quantidade de recipientes deve ser pelo menos 1'),
+  containerType: z.string().min(1, 'Tipo de recipiente é obrigatório'),
+  qualityRating: z.number().min(1, 'Avaliação de qualidade é obrigatória').max(5),
   temperatureCelsius: z.number().min(-50).max(200).optional(),
   phLevel: z.number().min(0).max(14).optional(),
   contaminationPercentage: z.number().min(0).max(100).optional(),
   photos: z.string().optional(),
   notes: z.string().max(1000).optional(),
-  gpsLatitude: z.number().min(-90).max(90).optional(),
-  gpsLongitude: z.number().min(-180).max(180).optional(),
 });
 
 const OIL_TYPES = [
@@ -123,7 +119,31 @@ export default function CollectionCompletePage() {
       toast.success('Coleta registrada e enviada para confirmação do estabelecimento.');
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Erro ao registrar coleta');
+      // Debug completo do erro
+      console.error('=== ERRO COMPLETO ===');
+      console.error('error:', error);
+      console.error('error.response:', error.response);
+      console.error('error.response?.data:', error.response?.data);
+      console.error('error.response?.status:', error.response?.status);
+      console.error('error.message:', error.message);
+      console.error('error.config:', error.config);
+
+      const validationErrors = error.response?.data?.validationErrors;
+      const errorMessage = error.response?.data?.message;
+      const errorCode = error.response?.data?.errorCode;
+
+      if (validationErrors) {
+        const messages = Object.entries(validationErrors).map(([field, msg]) => `${field}: ${msg}`).join('; ');
+        toast.error(`Erro de validação: ${messages}`);
+        console.error('Validation errors:', validationErrors);
+      } else if (errorMessage) {
+        toast.error(errorMessage);
+      } else if (error.response?.data) {
+        // Se tem response.data mas não tem message, mostra o objeto
+        toast.error(JSON.stringify(error.response.data));
+      } else {
+        toast.error('Erro ao registrar coleta');
+      }
     },
   });
 
@@ -154,18 +174,16 @@ export default function CollectionCompletePage() {
   } = useForm<CompletionFormData>({
     resolver: zodResolver(completionSchema),
     defaultValues: {
-      volumeCollectedLiters: 0,
+      volumeCollectedLiters: undefined,
       oilType: 'vegetal',
       containerCount: undefined,
-      containerType: '',
+      containerType: undefined,
       qualityRating: undefined,
       temperatureCelsius: undefined,
       phLevel: undefined,
       contaminationPercentage: undefined,
       photos: '',
       notes: '',
-      gpsLatitude: point?.latitude,
-      gpsLongitude: point?.longitude,
     },
   });
 
@@ -189,22 +207,20 @@ export default function CollectionCompletePage() {
     }
   }, [volume, checkDiscrepancy]);
 
-  useEffect(() => {
-    if (point?.latitude != null && point.longitude != null) {
-      setValue('gpsLatitude', point.latitude);
-      setValue('gpsLongitude', point.longitude);
-    }
-  }, [point?.latitude, point?.longitude, setValue]);
-
   const onSubmit = async (data: CompletionFormData) => {
     if (!schedule) return;
+
+    // Use local date-time string (without timezone) to avoid "future date" validation errors
+    // due to timezone differences between client and server
+    const now = new Date();
+    const localDateTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
 
     const recordData = {
       ...data,
       collectionPointId: schedule.collectionPointId,
       collectorId: user?.id || '',
       scheduleId: schedule.id,
-      collectionDate: new Date().toISOString(),
+      collectionDate: localDateTime,
       volumeCollectedLiters: data.volumeCollectedLiters,
       oilType: data.oilType,
       containerCount: data.containerCount,
@@ -215,8 +231,6 @@ export default function CollectionCompletePage() {
       contaminationPercentage: data.contaminationPercentage,
       photos: data.photos,
       notes: data.notes,
-      gpsLatitude: data.gpsLatitude,
-      gpsLongitude: data.gpsLongitude,
     };
 
     createMutation.mutate(recordData);
@@ -402,7 +416,7 @@ export default function CollectionCompletePage() {
                   </div>
 
                   <div>
-                    <label className="label">Quantidade de Recipientes</label>
+                    <label className="label">Quantidade de Recipientes *</label>
                     <input
                       type="number"
                       min="1"
@@ -415,16 +429,18 @@ export default function CollectionCompletePage() {
                   </div>
 
                   <div>
-                    <label className="label">Tipo de Recipiente</label>
+                    <label className="label">Tipo de Recipiente *</label>
                     <input
-                      {...register('containerType')}
+                      {...register('containerType', {
+                        setValueAs: (value: string) => value?.trim() === '' ? undefined : value?.trim(),
+                      })}
                       className="input"
                       placeholder="Ex: Tambor 200L, IBC 1000L"
                     />
                   </div>
 
                   <div>
-                    <label className="label">Avaliação de Qualidade (1-5)</label>
+                    <label className="label">Avaliação de Qualidade (1-5) *</label>
                     <select
                       {...register('qualityRating', {
                         setValueAs: (value: string) => value === '' ? undefined : Number(value),
@@ -556,38 +572,27 @@ export default function CollectionCompletePage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="label">Fotos (URLs separadas por vírgula)</label>
-                    <input {...register('photos')} className="input" placeholder="https://exemplo.com/foto1.jpg, https://exemplo.com/foto2.jpg" />
+                    <input
+                      {...register('photos', {
+                        setValueAs: (value: string) => value?.trim() === '' ? undefined : value?.trim(),
+                      })}
+                      className="input"
+                      placeholder="https://exemplo.com/foto1.jpg, https://exemplo.com/foto2.jpg"
+                    />
                   </div>
                   <div>
                     <label className="label">Observações</label>
-                    <textarea {...register('notes')} className="input" rows={3} placeholder="Observações adicionais sobre a coleta..." />
+                    <textarea
+                      {...register('notes', {
+                        setValueAs: (value: string) => value?.trim() === '' ? undefined : value?.trim(),
+                      })}
+                      className="input"
+                      rows={3}
+                      placeholder="Observações adicionais sobre a coleta..."
+                    />
                   </div>
                 </div>
 
-                <div>
-                  <label className="label">Coordenadas GPS</label>
-                  <div className="grid grid-cols-2 gap-4">
-                    <input
-                      type="number"
-                      step="any"
-                      {...register('gpsLatitude', {
-                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
-                      })}
-                      className="input"
-                      placeholder="Latitude"
-                    />
-                    <input
-                      type="number"
-                      step="any"
-                      {...register('gpsLongitude', {
-                        setValueAs: (value: string) => value === '' ? undefined : Number(value),
-                      })}
-                      className="input"
-                      placeholder="Longitude"
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">Preenchido automaticamente com a localização do ponto de coleta</p>
-                </div>
               </div>
             </div>
 
