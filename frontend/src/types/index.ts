@@ -87,6 +87,19 @@ export interface CollectionPoint {
   updatedAt?: string;
 }
 
+// Tipos auxiliares para parse de operatingHours e acceptedOilTypes
+export interface OperatingHours {
+  segunda?: string;
+  terca?: string;
+  quarta?: string;
+  quinta?: string;
+  sexta?: string;
+  sabado?: string;
+  domingo?: string;
+}
+
+export type AcceptedOilTypes = string[];
+
 export type SaleType = 'SALE' | 'EXCHANGE';
 
 export interface CollectionSchedule {

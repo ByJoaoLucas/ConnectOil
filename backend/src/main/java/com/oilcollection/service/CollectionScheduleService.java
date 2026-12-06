@@ -283,10 +283,10 @@ public class CollectionScheduleService {
             throw new BusinessException("Não é possível agendar coletas em fins de semana", "SCHEDULE_WEEKEND");
         }
 
-        // US02 - Validate business hours (8:00-18:00)
-        if (request.getStartTime().isBefore(LocalTime.of(8, 0)) || request.getStartTime().isAfter(LocalTime.of(18, 0))) {
-            log.warn("{} Tentativa de criar agendamento fora do horário comercial: {}", LOG_PREFIX, request.getStartTime());
-            throw new BusinessException("Horário de agendamento deve estar entre 08:00 e 18:00", "SCHEDULE_OUTSIDE_BUSINESS_HOURS");
+        // US02 - Validate business hours (8:00-22:00) - extended to support collection points with extended hours
+        if (request.getStartTime().isBefore(LocalTime.of(8, 0)) || request.getStartTime().isAfter(LocalTime.of(22, 0))) {
+            log.warn("{} Tentativa de criar agendamento fora do horário permitido: {}", LOG_PREFIX, request.getStartTime());
+            throw new BusinessException("Horário de agendamento deve estar entre 08:00 e 22:00", "SCHEDULE_OUTSIDE_BUSINESS_HOURS");
         }
 
         // US02 - Validate volume (must be > 0)
