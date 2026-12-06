@@ -52,6 +52,7 @@ public class CollectionSchedule {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
+    @Builder.Default
     private ScheduleStatus status = ScheduleStatus.PENDING;
 
     @Column(name = "estimated_volume_liters")

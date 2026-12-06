@@ -13,8 +13,13 @@ jest.mock('@/contexts/AuthContext', () => ({
 jest.mock('next/navigation', () => ({
   useRouter: () => ({
     push: pushMock,
+    replace: jest.fn(),
+    prefetch: jest.fn(),
+    back: jest.fn(),
     refresh: refreshMock,
   }),
+  usePathname: () => '/login',
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 jest.mock('next/link', () => ({
@@ -80,7 +85,7 @@ describe('LoginPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('E-mail inválido')).toBeInTheDocument();
-      expect(screen.getByText('Senha deve ter pelo menos 6 caracteres')).toBeInTheDocument();
+      expect(screen.getByText('Senha deve ter pelo menos 8 caracteres')).toBeInTheDocument();
     });
   });
 });

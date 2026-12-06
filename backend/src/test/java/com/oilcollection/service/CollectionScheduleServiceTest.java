@@ -839,20 +839,16 @@ class CollectionScheduleServiceTest {
     }
 
     @Test
-    void getSchedulesForCollector_AppliesDateAndRegionFilters() {
-        LocalDate scheduledDate = LocalDate.now();
+    void getSchedulesForCollector_ReturnsAssignedAndAvailableSchedules() {
         when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
         when(scheduleRepository.findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                scheduledDate, "João Pessoa", "PB")).thenReturn(List.of());
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING)).thenReturn(List.of());
 
-        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(
-                collectorUser.getId(), scheduledDate, " João Pessoa ", " PB ");
+        List<CollectionScheduleDTO> result = scheduleService.getSchedulesForCollector(collectorUser.getId());
 
         assertTrue(result.isEmpty());
         verify(scheduleRepository).findByCollectorOrAvailable(
-                collectorUser, CollectionSchedule.ScheduleStatus.PENDING,
-                scheduledDate, "João Pessoa", "PB");
+                collectorUser, CollectionSchedule.ScheduleStatus.PENDING);
     }
 
     // ===== TESTS FOR US02 - SALE TYPE EXCHANGE (TROCA) =====

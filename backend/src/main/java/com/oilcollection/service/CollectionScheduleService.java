@@ -140,16 +140,13 @@ public class CollectionScheduleService {
     // US03 - Get schedules for collector (assigned + available PENDING without collector)
     @Transactional(readOnly = true)
     public List<CollectionScheduleDTO> getSchedulesForCollector(UUID collectorId) {
-
-        log.debug("{} Buscando agendamentos para coletor (atribuídos + disponíveis) ID: {}", LOG_PREFIX, collectorId);
+        log.debug("{} Buscando agendamentos para coletor ID: {}", LOG_PREFIX, collectorId);
         User collector = userRepository.findById(collectorId)
                 .orElseThrow(() -> {
                     log.warn("{} Coletor não encontrado: {}", LOG_PREFIX, collectorId);
                     return new ResourceNotFoundException("Collector", "id", collectorId);
                 });
         return scheduleRepository.findByCollectorOrAvailable(collector, CollectionSchedule.ScheduleStatus.PENDING)
-
-
                 .stream().map(CollectionScheduleDTO::fromEntity).toList();
     }
 

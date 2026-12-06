@@ -87,6 +87,18 @@ jest.mock('next/dynamic', () => ({
   default: () => () => null,
 }));
 
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: jest.fn(),
+    replace: jest.fn(),
+    prefetch: jest.fn(),
+    back: jest.fn(),
+    refresh: jest.fn(),
+  }),
+  usePathname: () => '/collection-points',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: jest.fn(),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,

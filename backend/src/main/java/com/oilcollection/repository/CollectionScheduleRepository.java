@@ -7,13 +7,17 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.LockModeType;
+
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import java.util.UUID;
 
@@ -73,4 +77,9 @@ public interface CollectionScheduleRepository extends JpaRepository<CollectionSc
     // US03 - Find schedules for collector (assigned + available PENDING without collector)
     @Query("SELECT s FROM CollectionSchedule s WHERE (s.collector = :collector) OR (s.collector IS NULL AND s.status = :pendingStatus) ORDER BY s.createdAt DESC")
     List<CollectionSchedule> findByCollectorOrAvailable(@Param("collector") User collector, @Param("pendingStatus") CollectionSchedule.ScheduleStatus pendingStatus);
+
+    // For pessimistic locking when accepting schedules
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM CollectionSchedule s WHERE s.id = :id")
+    Optional<CollectionSchedule> findByIdForUpdate(@Param("id") UUID id);
 }

@@ -5,6 +5,9 @@ import com.oilcollection.model.CollectionSchedule;
 import com.oilcollection.model.User;
 import jakarta.validation.constraints.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.AccessLevel;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -49,6 +52,18 @@ public class CollectionScheduleDTO {
     private CollectionSchedule.SaleType saleType = CollectionSchedule.SaleType.SALE;
 
     private String timeWindow;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private String oilType;
+
+    public String getOilType() {
+        return oilType;
+    }
+
+    public void setOilType(String oilType) {
+        this.oilType = oilType;
+    }
 
     private BigDecimal basePricePerLiter;
 
@@ -97,6 +112,7 @@ public class CollectionScheduleDTO {
         dto.setNotes(schedule.getNotes());
         dto.setSaleType(schedule.getSaleType());
         dto.setTimeWindow(schedule.getTimeWindow());
+        dto.setOilType(schedule.getOilType());
         dto.setBasePricePerLiter(schedule.getBasePricePerLiter());
         dto.setCalculatedValue(schedule.getCalculatedValue());
         dto.setAssignedAt(schedule.getAssignedAt());

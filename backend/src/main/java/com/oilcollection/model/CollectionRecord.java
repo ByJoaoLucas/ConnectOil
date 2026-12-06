@@ -87,6 +87,7 @@ public class CollectionRecord {
     private BigDecimal gpsLongitude;
 
     @Column(name = "verified_by_manager", nullable = false)
+    @Builder.Default
     private Boolean verifiedByManager = false;
 
     @Column(name = "verified_at")
