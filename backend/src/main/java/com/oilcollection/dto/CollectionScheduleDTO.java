@@ -5,6 +5,9 @@ import com.oilcollection.model.CollectionSchedule;
 import com.oilcollection.model.User;
 import jakarta.validation.constraints.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.AccessLevel;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,13 +24,6 @@ public class CollectionScheduleDTO {
 
     private String collectionPointName;
 
-    private String collectionPointAddress;
-
-    private String collectionPointNeighborhood;
-
-    private String collectionPointCity;
-
-    private String collectionPointState;
 
     // US03 - Establishment ownership verification
     private UUID collectionPointEstablishmentId;
@@ -52,13 +48,22 @@ public class CollectionScheduleDTO {
 
     private String notes;
 
-    @Pattern(regexp = "vegetal|animal", message = "Oil type must be vegetal or animal")
-    private String oilType;
-
     // US02, US06 - Sale/Exchange type and time window
     private CollectionSchedule.SaleType saleType = CollectionSchedule.SaleType.SALE;
 
     private String timeWindow;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private String oilType;
+
+    public String getOilType() {
+        return oilType;
+    }
+
+    public void setOilType(String oilType) {
+        this.oilType = oilType;
+    }
 
     private BigDecimal basePricePerLiter;
 
@@ -88,10 +93,8 @@ public class CollectionScheduleDTO {
         if (schedule.getCollectionPoint() != null) {
             dto.setCollectionPointId(schedule.getCollectionPoint().getId());
             dto.setCollectionPointName(schedule.getCollectionPoint().getName());
-            dto.setCollectionPointAddress(schedule.getCollectionPoint().getAddress());
-            dto.setCollectionPointNeighborhood(schedule.getCollectionPoint().getNeighborhood());
-            dto.setCollectionPointCity(schedule.getCollectionPoint().getCity());
-            dto.setCollectionPointState(schedule.getCollectionPoint().getState());
+
+
             // US03 - Establishment ownership
             if (schedule.getCollectionPoint().getEstablishment() != null) {
                 dto.setCollectionPointEstablishmentId(schedule.getCollectionPoint().getEstablishment().getId());
@@ -107,9 +110,9 @@ public class CollectionScheduleDTO {
         dto.setStatus(schedule.getStatus());
         dto.setEstimatedVolumeLiters(schedule.getEstimatedVolumeLiters());
         dto.setNotes(schedule.getNotes());
-        dto.setOilType(schedule.getOilType());
         dto.setSaleType(schedule.getSaleType());
         dto.setTimeWindow(schedule.getTimeWindow());
+        dto.setOilType(schedule.getOilType());
         dto.setBasePricePerLiter(schedule.getBasePricePerLiter());
         dto.setCalculatedValue(schedule.getCalculatedValue());
         dto.setAssignedAt(schedule.getAssignedAt());

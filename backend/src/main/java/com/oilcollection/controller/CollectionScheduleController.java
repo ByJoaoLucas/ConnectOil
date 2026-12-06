@@ -64,7 +64,7 @@ public class CollectionScheduleController {
         // For ESTABLISHMENT, verify ownership of the schedule's point
         if (currentUser.getRole() == User.UserRole.ESTABLISHMENT) {
             if (schedule.getCollectionPointEstablishmentId() == null ||
-                !schedule.getCollectionPointEstablishmentId().equals(currentUser.getId())) {
+                    !schedule.getCollectionPointEstablishmentId().equals(currentUser.getId())) {
                 throw new ResourceNotFoundException("Collection Schedule", "id", id);
             }
         }
@@ -145,13 +145,11 @@ public class CollectionScheduleController {
     // US03 - Get schedules for collector (assigned + available PENDING without collector)
     @GetMapping("/collector/me")
     @PreAuthorize("hasRole('COLLECTOR')")
-    @Operation(summary = "Get schedules for current collector (assigned + available), filtered by date and region")
-    public ResponseEntity<List<CollectionScheduleDTO>> getMySchedules(
-            @AuthenticationPrincipal User currentUser,
-            @RequestParam(required = false) LocalDate date,
-            @RequestParam(required = false) String city,
-            @RequestParam(required = false) String state) {
-        return ResponseEntity.ok(scheduleService.getSchedulesForCollector(currentUser.getId(), date, city, state));
+    @Operation(summary = "Get schedules for current collector (assigned + available)")
+    public ResponseEntity<List<CollectionScheduleDTO>> getMySchedules(@AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(scheduleService.getSchedulesForCollector(currentUser.getId()));
+
+
     }
 
     // US02 - Establishment endpoints
@@ -172,7 +170,7 @@ public class CollectionScheduleController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('COLLECTOR', 'ESTABLISHMENT')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR', 'ESTABLISHMENT')")
     @Operation(summary = "Create new schedule")
     public ResponseEntity<CollectionScheduleDTO> createSchedule(
             @Valid @RequestBody CollectionScheduleDTO request,

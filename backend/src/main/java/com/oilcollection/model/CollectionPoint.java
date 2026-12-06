@@ -62,12 +62,14 @@ public class CollectionPoint {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
+    @Builder.Default
     private PointStatus status = PointStatus.ACTIVE;
 
     @Column(name = "capacity_liters")
     private Integer capacityLiters;
 
     @Column(name = "current_volume_liters")
+    @Builder.Default
     private Integer currentVolumeLiters = 0;
 
     @Column(name = "contact_name", length = 100)

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { collectionPointsApi } from '@/lib/api';
 import { CollectionPoint } from '@/types';
 import toast from 'react-hot-toast';
@@ -71,7 +72,7 @@ const pointSchema = z.object({
       .optional()
       .refine(
           (val) => !val || val.replace(/\D/g, '').length === 0 || /^[1-9]\d{9,14}$/.test(val.replace(/\D/g, '')),
-          'Telefone inválido (informe DDD + número, ex: (83) 99999-9999)'
+          'Telefone inválido (informe DDD + número, ex: (00) 00000-0000)'
       ),
   contactEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
   operatingHours: z.string().optional(),
@@ -90,12 +91,9 @@ const DAYS_OF_WEEK = [
 
 const OIL_TYPES = [
   { value: 'vegetal', label: 'Óleo Vegetal' },
-  { value: 'animal', label: 'Gordura Animal' },
   { value: 'industrial', label: 'Óleo Industrial' },
-  { value: 'soja', label: 'Soja' },
-  { value: 'girassol', label: 'Girassol' },
-  { value: 'milho', label: 'Milho' },
-  { value: 'canola', label: 'Canola' },
+  { value: 'animal', label: 'Gordura Animal' },
+  { value: 'misto', label: 'Misto' },
 ] as const;
 
 type DaySchedule = {
@@ -126,9 +124,20 @@ const formatPhoneMask = (raw?: string): string => {
 };
 
 export default function CollectionPointsPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const router = useRouter();
   const isEstablishment = user?.role === 'ESTABLISHMENT';
   const isAdmin = user?.role === 'ADMIN';
+  const isCollector = user?.role === 'COLLECTOR';
+
+  // Redirect COLLECTOR users - they don't have permission to view collection points
+  useEffect(() => {
+    if (isCollector && !authLoading) {
+      toast.error('Você não tem permissão para acessar esta página');
+      router.push('/dashboard');
+    }
+  }, [isCollector, authLoading, router]);
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<PointStatus | 'ALL'>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -172,6 +181,7 @@ export default function CollectionPointsPage() {
   const { data: pointsData, isLoading } = useQuery({
     queryKey: pointsQueryKey,
     queryFn: () => (isEstablishment ? collectionPointsApi.getMyPointsList() : collectionPointsApi.getAllList()),
+    enabled: !isCollector && !authLoading,
   });
 
   const points: CollectionPoint[] = pointsData?.data || [];
@@ -733,7 +743,7 @@ function CollectionPointForm({
             <input
                 {...register('state')}
                 className={`input uppercase ${errors.state ? 'input-error' : ''}`}
-                placeholder="PB"
+                placeholder="UF"
                 maxLength={2}
             />
             {errors.state && <p className="error-message">{errors.state.message}</p>}
@@ -778,7 +788,7 @@ function CollectionPointForm({
             <input
                 {...register('contactPhone')}
                 className={`input ${errors.contactPhone ? 'input-error' : ''}`}
-                placeholder="(83) 99999-9999"
+                placeholder="(00) 00000-0000"
                 maxLength={15}
                 onChange={(e) => {
                   setValue('contactPhone', formatPhoneMask(e.target.value), { shouldValidate: true });

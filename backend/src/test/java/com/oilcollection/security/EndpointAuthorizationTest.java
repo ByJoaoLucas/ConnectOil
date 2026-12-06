@@ -49,6 +49,7 @@ import java.util.UUID;
 import static java.lang.annotation.ElementType.METHOD;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -204,21 +205,27 @@ class EndpointAuthorizationTest {
 
     @Test
     @WithMockOilUser(role = User.UserRole.ADMIN)
-    void adminCannotCreateSchedule() throws Exception {
+    void adminCanCreateScheduleWithCollectorId() throws Exception {
+        UUID pointId = UUID.randomUUID();
+        UUID collectorId = UUID.randomUUID();
         String body = """
                 {
                   "collectionPointId": "%s",
+                  "collectorId": "%s",
                   "scheduledDate": "%s",
                   "startTime": "10:00:00",
                   "estimatedVolumeLiters": 100,
                   "saleType": "SALE"
                 }
-                """.formatted(UUID.randomUUID(), LocalDate.now().plusDays(1));
+                """.formatted(pointId, collectorId, LocalDate.now().plusDays(1));
+
+        when(collectionScheduleService.createSchedule(any(), any(), anyString(), anyString()))
+                .thenReturn(mock(CollectionScheduleDTO.class));
 
         mockMvc.perform(post("/api/schedules")
                         .contentType("application/json")
                         .content(body))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
     }
 
     @Test

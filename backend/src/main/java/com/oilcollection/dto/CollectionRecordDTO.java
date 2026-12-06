@@ -9,6 +9,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -63,7 +64,7 @@ public class CollectionRecordDTO {
     @DecimalMax(value = "100.0", message = "Contamination percentage cannot exceed 100%")
     private BigDecimal contaminationPercentage;
 
-    private String photos;
+    private List<String> photos;
 
     @Size(max = 2000, message = "Notes must not exceed 2000 characters")
     private String notes;

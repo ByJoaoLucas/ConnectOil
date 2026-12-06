@@ -4,11 +4,14 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -70,8 +73,9 @@ public class CollectionRecord {
     @Column(name = "contamination_percentage", precision = 5, scale = 2)
     private BigDecimal contaminationPercentage;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "photos", columnDefinition = "JSONB")
-    private String photos;
+    private List<String> photos;
 
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
@@ -83,6 +87,7 @@ public class CollectionRecord {
     private BigDecimal gpsLongitude;
 
     @Column(name = "verified_by_manager", nullable = false)
+    @Builder.Default
     private Boolean verifiedByManager = false;
 
     @Column(name = "verified_at")

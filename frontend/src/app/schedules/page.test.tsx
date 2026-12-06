@@ -137,93 +137,92 @@ describe('SchedulesPage', () => {
 
   describe('for ADMIN/COLLECTOR roles', () => {
     beforeEach(() => {
-      useAuth.mockReturnValue({ user: mockCollectorUser });
+      useAuth.mockReturnValue({user: mockCollectorUser});
     });
 
     it('renders schedules as responsive cards and filters by search', () => {
-      const { container } = render(<SchedulesPage />);
+      const {container} = render(<SchedulesPage/>);
 
       expect(screen.getByText('Agendamentos')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
       expect(container.querySelector('table')).not.toBeInTheDocument();
 
       fireEvent.change(
-        screen.getByPlaceholderText('Buscar por ponto, coletor, observações...'),
-        { target: { value: 'inexistente' } },
+          screen.getByPlaceholderText('Buscar por ponto, coletor, observações...'),
+          {target: {value: 'inexistente'}},
       );
 
       expect(screen.getByText('Nenhum agendamento encontrado')).toBeInTheDocument();
     });
 
     it('filters schedules by status', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
-      fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'CANCELLED' } });
+      fireEvent.change(screen.getAllByRole('combobox')[0], {target: {value: 'CANCELLED'}});
 
       expect(screen.getByText('Nenhum agendamento encontrado')).toBeInTheDocument();
     });
 
     it('shows only one "Atribuída" status option', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       const assignedOptions = screen.getAllByRole('option').filter(
-        (option) => option.textContent === 'Atribuída'
+          (option) => option.textContent === 'Atribuída'
       );
 
       expect(assignedOptions).toHaveLength(1);
     });
 
-    it('opens the create schedule modal', () => {
-      render(<SchedulesPage />);
+    it('does not show "Novo Agendamento" button for COLLECTOR', () => {
+      render(<SchedulesPage/>);
 
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+      expect(screen.queryByText('Novo Agendamento')).not.toBeInTheDocument();
+    });
 
-      expect(screen.getAllByText('Novo Agendamento').length).toBeGreaterThan(0);
+    it('hides collector field for ESTABLISHMENT role (only ADMIN can choose collector)', () => {
+      useAuth.mockReturnValue({user: mockEstablishmentUser});
+      render(<SchedulesPage/>);
+
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
+
+      expect(screen.queryByLabelText('Coletor *')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('for ESTABLISHMENT role', () => {
+    beforeEach(() => {
+      useAuth.mockReturnValue({user: mockEstablishmentUser});
+    });
+
+    it('renders "Meus agendamentos" subtitle for establishment', () => {
+      render(<SchedulesPage/>);
+
+      expect(screen.getByText('Gerencie seus agendamentos de coleta')).toBeInTheDocument();
+    });
+
+    it('opens the create schedule modal for establishment', () => {
+      render(<SchedulesPage/>);
+
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
+
+      expect(screen.getByRole('heading', {name: 'Novo Agendamento'})).toBeInTheDocument();
     });
 
     it('opens a prefilled schedule form when arriving from a collection point', async () => {
       window.history.pushState({}, '', '/schedules?pointId=point-1');
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
-      expect((await screen.findAllByText('Novo Agendamento')).length).toBeGreaterThan(1);
+      expect(screen.getByRole('heading', {name: 'Novo Agendamento'})).toBeInTheDocument();
       await waitFor(() => {
         expect(screen.getByLabelText('Ponto de Coleta *')).toHaveValue('point-1');
       });
       window.history.pushState({}, '', '/schedules');
     });
 
-    it('hides collector field for COLLECTOR role (only ADMIN can choose collector)', () => {
-      render(<SchedulesPage />);
-
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
-
-      expect(screen.queryByLabelText('Coletor *')).not.toBeInTheDocument();
-    });
-
-    it('does not show saleType field for non-establishment', () => {
-      render(<SchedulesPage />);
-
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
-
-      expect(screen.queryByLabelText('Tipo de Operação *')).not.toBeInTheDocument();
-    });
-  });
-
-  describe('for ESTABLISHMENT role', () => {
-    beforeEach(() => {
-      useAuth.mockReturnValue({ user: mockEstablishmentUser });
-    });
-
-    it('renders "Meus agendamentos" subtitle for establishment', () => {
-      render(<SchedulesPage />);
-
-      expect(screen.getByText('Gerencie seus agendamentos de coleta')).toBeInTheDocument();
-    });
-
     it('shows only own collection points in the form', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
 
       expect(screen.getByLabelText('Ponto de Coleta *')).toBeInTheDocument();
       // Should have the establishment's point
@@ -235,60 +234,60 @@ describe('SchedulesPage', () => {
     });
 
     it('hides collector field for establishment', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
 
       expect(screen.queryByLabelText('Coletor *')).not.toBeInTheDocument();
     });
 
     it('shows saleType field for establishment', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
 
       expect(screen.getByLabelText('Tipo de Operação *')).toBeInTheDocument();
       expect(screen.getByLabelText('Tipo de Operação *')).toHaveValue('SALE');
     });
 
     it('shows timeWindow field for establishment', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
 
       expect(screen.getByLabelText('Janela de Horário')).toBeInTheDocument();
     });
 
     it('offers weekday-safe date selection, business-hour slots, and an oil type', () => {
-      render(<SchedulesPage />);
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+      render(<SchedulesPage/>);
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
 
       const startTime = screen.getByLabelText('Horário Início *');
       expect(Array.from(startTime.querySelectorAll('option')).map((option) => option.value))
-        .toEqual(Array.from({ length: 11 }, (_, index) => `${String(index + 8).padStart(2, '0')}:00`));
+          .toEqual(Array.from({length: 11}, (_, index) => `${String(index + 8).padStart(2, '0')}:00`));
       expect(screen.getByLabelText('Tipo de Óleo *')).toHaveValue('vegetal');
-      expect(screen.getByRole('option', { name: 'Óleo vegetal' })).toBeInTheDocument();
-      expect(screen.getByRole('option', { name: 'Gordura animal' })).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Óleo vegetal'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Gordura animal'})).toBeInTheDocument();
     });
 
     it('rejects weekend dates in the schedule form', () => {
-      render(<SchedulesPage />);
-      fireEvent.click(screen.getAllByText('Novo Agendamento')[0]);
+      render(<SchedulesPage/>);
+      fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
 
       fireEvent.click(screen.getByLabelText('Selecionar data'));
-      const calendar = screen.getByRole('dialog', { name: 'Escolha uma data de segunda a sexta' });
+      const calendar = screen.getByRole('dialog', {name: 'Escolha uma data de segunda a sexta'});
       const weekendButtons = Array.from(calendar.querySelectorAll('button[data-date]'))
-        .filter((button) => {
-          const date = new Date(`${button.getAttribute('data-date')}T12:00:00`);
-          return date.getDay() === 0 || date.getDay() === 6;
-        });
+          .filter((button) => {
+            const date = new Date(`${button.getAttribute('data-date')}T12:00:00`);
+            return date.getDay() === 0 || date.getDay() === 6;
+          });
 
       expect(weekendButtons.length).toBeGreaterThan(0);
       expect(weekendButtons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
     });
 
     it('shows saleType and timeWindow details for establishment without a wide table', () => {
-      const { container } = render(<SchedulesPage />);
+      const {container} = render(<SchedulesPage/>);
 
       expect(screen.getByText('Tipo')).toBeInTheDocument();
       expect(screen.getByText('Janela')).toBeInTheDocument();
@@ -296,26 +295,26 @@ describe('SchedulesPage', () => {
     });
 
     it('does not show collector column in table for establishment', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       // Should not have "Coletor" column header
       expect(screen.queryByText('Coletor')).not.toBeInTheDocument();
     });
 
     it('shows Venda badge for SALE type', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       expect(screen.getByText('Venda')).toBeInTheDocument();
     });
 
     it('shows time window label in table', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       expect(screen.getByText('Manhã (08:00-12:00)')).toBeInTheDocument();
     });
 
     it('opens cancel modal with 2-hour warning for establishment', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       // Click cancel button for the schedule
       fireEvent.click(screen.getAllByTitle('Cancelar')[0]);
@@ -325,7 +324,7 @@ describe('SchedulesPage', () => {
     });
 
     it('disables cancel confirm button without reason', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       fireEvent.click(screen.getAllByTitle('Cancelar')[0]);
 
@@ -334,12 +333,12 @@ describe('SchedulesPage', () => {
     });
 
     it('enables cancel confirm button with reason', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       fireEvent.click(screen.getAllByTitle('Cancelar')[0]);
 
       fireEvent.change(screen.getByPlaceholderText(/Emergência no estabelecimento/), {
-        target: { value: 'Teste de cancelamento' },
+        target: {value: 'Teste de cancelamento'},
       });
 
       const confirmButton = screen.getByText('Confirmar Cancelamento');
@@ -349,17 +348,17 @@ describe('SchedulesPage', () => {
 
   describe('for ADMIN role', () => {
     beforeEach(() => {
-      useAuth.mockReturnValue({ user: mockAdminUser });
+      useAuth.mockReturnValue({user: mockAdminUser});
     });
 
     it('does not show "Novo Agendamento" button for ADMIN', () => {
-      render(<SchedulesPage />);
+      render(<SchedulesPage/>);
 
       expect(screen.queryByText('Novo Agendamento')).not.toBeInTheDocument();
     });
 
     it('shows schedules without horizontal table scrolling for ADMIN', () => {
-      const { container } = render(<SchedulesPage />);
+      const {container} = render(<SchedulesPage/>);
 
       expect(screen.getByText('Agendamentos')).toBeInTheDocument();
       expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);

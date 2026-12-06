@@ -222,12 +222,15 @@ export default function SchedulesPage() {
   const collectors = collectorsData?.data || [];
 
   useEffect(() => {
+    // COLLECTOR users cannot create schedules
+    if (isCollector) return;
+
     const pointId = new URLSearchParams(window.location.search).get('pointId');
     if (pointId) {
       setPreselectedCollectionPointId(pointId);
       setIsModalOpen(true);
     }
-  }, []);
+  }, [isCollector]);
 
   const filteredSchedules = schedules.filter((schedule: CollectionSchedule) => {
     const matchesSearch =
@@ -420,7 +423,7 @@ export default function SchedulesPage() {
             {isEstablishment ? 'Gerencie seus agendamentos de coleta' : 'Gerencie os agendamentos de coleta'}
           </p>
         </div>
-        {!isAdmin && (
+        {isEstablishment && (
           <button onClick={openCreateModal} className="btn-primary">
             <Plus className="w-4 h-4 mr-2" />
             Novo Agendamento
