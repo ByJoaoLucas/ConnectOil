@@ -91,8 +91,9 @@ const DAYS_OF_WEEK = [
 
 const OIL_TYPES = [
   { value: 'vegetal', label: 'Óleo Vegetal' },
-  { value: 'animal', label: 'Gordura Animal' },
   { value: 'industrial', label: 'Óleo Industrial' },
+  { value: 'animal', label: 'Gordura Animal' },
+  { value: 'misto', label: 'Misto' },
 ] as const;
 
 type DaySchedule = {
