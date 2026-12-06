@@ -67,6 +67,13 @@ class CollectionScheduleServiceTest {
     @InjectMocks
     private CollectionScheduleService scheduleService;
 
+    // Common UUIDs for tests
+    private UUID testScheduleId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private UUID testPointId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private UUID testCollectorId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    private UUID testEstablishmentId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private UUID testAdminId = UUID.fromString("55555555-5555-5555-5555-555555555555");
+
     private User establishmentUser;
     private User otherEstablishmentUser;
     private User collectorUser;
@@ -91,7 +98,7 @@ class CollectionScheduleServiceTest {
         lenient().when(systemConfigService.getBaseOilPricePerLiter()).thenReturn(BigDecimal.valueOf(5.0));
 
         establishmentUser = User.builder()
-                .id(UUID.randomUUID())
+                .id(testEstablishmentId)
                 .name("Estabelecimento Teste")
                 .email("estab@test.com")
                 .cnpj("12345678000199")
@@ -100,7 +107,7 @@ class CollectionScheduleServiceTest {
                 .build();
 
         otherEstablishmentUser = User.builder()
-                .id(UUID.randomUUID())
+                .id(UUID.fromString("66666666-6666-6666-6666-666666666666"))
                 .name("Outro Estabelecimento")
                 .email("estab2@test.com")
                 .cnpj("98765432000188")
@@ -109,7 +116,7 @@ class CollectionScheduleServiceTest {
                 .build();
 
         collectorUser = User.builder()
-                .id(UUID.randomUUID())
+                .id(testCollectorId)
                 .name("Coletor Teste")
                 .email("collector@test.com")
                 .cpf("12345678901")
@@ -118,7 +125,7 @@ class CollectionScheduleServiceTest {
                 .build();
 
         adminUser = User.builder()
-                .id(UUID.randomUUID())
+                .id(testAdminId)
                 .name("Admin")
                 .email("admin@test.com")
                 .role(User.UserRole.ADMIN)
@@ -126,27 +133,31 @@ class CollectionScheduleServiceTest {
                 .build();
 
         establishmentPoint = CollectionPoint.builder()
-                .id(UUID.randomUUID())
+                .id(testPointId)
                 .name("Meu Posto")
                 .address("Rua A, 100")
                 .city("São Paulo")
                 .state("SP")
                 .status(CollectionPoint.PointStatus.ACTIVE)
                 .establishment(establishmentUser)
+                .capacityLiters(1000)
+                .currentVolumeLiters(0)
                 .build();
 
         otherEstablishmentPoint = CollectionPoint.builder()
-                .id(UUID.randomUUID())
+                .id(UUID.fromString("77777777-7777-7777-7777-777777777777"))
                 .name("Posto Outro")
                 .address("Rua B, 200")
                 .city("Rio de Janeiro")
                 .state("RJ")
                 .status(CollectionPoint.PointStatus.ACTIVE)
                 .establishment(otherEstablishmentUser)
+                .capacityLiters(1000)
+                .currentVolumeLiters(0)
                 .build();
 
         createRequest = new CollectionScheduleDTO();
-        createRequest.setCollectionPointId(establishmentPoint.getId());
+        createRequest.setCollectionPointId(testPointId);
         createRequest.setScheduledDate(nextWeekday());
         createRequest.setStartTime(LocalTime.of(10, 0));
         createRequest.setEndTime(LocalTime.of(12, 0));
@@ -156,16 +167,33 @@ class CollectionScheduleServiceTest {
         createRequest.setTimeWindow("MORNING");
         createRequest.setOilType("vegetal");
         createRequest.setBasePricePerLiter(BigDecimal.valueOf(5.0));
+
+        // Default mocks for common operations
+        lenient().when(pointRepository.findById(testPointId)).thenReturn(Optional.of(establishmentPoint));
+        lenient().when(pointRepository.findById(otherEstablishmentPoint.getId())).thenReturn(Optional.of(otherEstablishmentPoint));
+        lenient().when(userRepository.findById(testCollectorId)).thenReturn(Optional.of(collectorUser));
+        lenient().when(userRepository.findById(testAdminId)).thenReturn(Optional.of(adminUser));
+        lenient().when(userRepository.findById(testEstablishmentId)).thenReturn(Optional.of(establishmentUser));
+        lenient().when(userRepository.findById(otherEstablishmentUser.getId())).thenReturn(Optional.of(otherEstablishmentUser));
+        lenient().when(scheduleRepository.save(any(CollectionSchedule.class))).thenAnswer(inv -> {
+            CollectionSchedule s = inv.getArgument(0);
+            if (s.getId() == null) {
+                s.setId(testScheduleId);
+            }
+            return s;
+        });
+        lenient().when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().doNothing().when(auditLogService).logCreate(anyString(), any(), any(), anyString(), anyString(), anyString());
+        lenient().doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
+        lenient().doNothing().when(auditLogService).logUpdate(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
+        lenient().doNothing().when(auditLogService).logDelete(anyString(), any(), any(), anyString(), anyString(), anyString());
     }
 
     // ===== TESTS FOR ESTABLISHMENT CREATING SCHEDULE WITHOUT COLLECTOR =====
 
     @Test
     void createSchedule_Establishment_WithoutCollector_Success() {
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logCreate(anyString(), any(), any(), anyString(), anyString(), anyString());
-
+        // pointRepository and scheduleRepository already mocked in setUp
         CollectionScheduleDTO result = scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent");
 
         assertNotNull(result);
@@ -225,10 +253,8 @@ class CollectionScheduleServiceTest {
     @Test
     void createSchedule_Collector_AssignsScheduleToSelfWithoutCollectorId() {
         createRequest.setCollectorId(null);
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
         establishmentPoint.setCollector(null);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logCreate(anyString(), any(), any(), anyString(), anyString(), anyString());
+        // pointRepository and scheduleRepository already mocked in setUp
 
         CollectionScheduleDTO result = scheduleService.createSchedule(
                 createRequest, collectorUser, "127.0.0.1", "test-agent"
@@ -241,8 +267,8 @@ class CollectionScheduleServiceTest {
 
     @Test
     void createSchedule_Collector_CannotAssignScheduleToAnotherCollector() {
-        createRequest.setCollectorId(UUID.randomUUID());
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        createRequest.setCollectorId(UUID.randomUUID()); // Different collector ID
+        // pointRepository already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, collectorUser, "127.0.0.1", "test-agent"));
@@ -254,14 +280,14 @@ class CollectionScheduleServiceTest {
     @Test
     void createSchedule_Collector_CannotSchedulePointAssignedToAnotherCollector() {
         User otherCollector = User.builder()
-                .id(UUID.randomUUID())
+                .id(UUID.fromString("88888888-8888-8888-8888-888888888888"))
                 .name("Outro Coletor")
                 .email("other-collector@test.com")
                 .role(User.UserRole.COLLECTOR)
                 .isActive(true)
                 .build();
         establishmentPoint.setCollector(otherCollector);
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        // pointRepository already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, collectorUser, "127.0.0.1", "test-agent"));
@@ -304,7 +330,7 @@ class CollectionScheduleServiceTest {
     @Test
     void createSchedule_WithWeekend_ThrowsException() {
         createRequest.setScheduledDate(LocalDate.now().with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.SATURDAY)));
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        // pointRepository already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
@@ -317,7 +343,7 @@ class CollectionScheduleServiceTest {
     void createSchedule_OutsideBusinessHours_ThrowsException() {
         createRequest.setScheduledDate(nextWeekday());
         createRequest.setStartTime(LocalTime.of(19, 0));
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        // pointRepository already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
@@ -360,7 +386,7 @@ class CollectionScheduleServiceTest {
     @Test
     void createSchedule_WithZeroVolume_ThrowsException() {
         createRequest.setEstimatedVolumeLiters(0);
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        // pointRepository already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
@@ -378,7 +404,7 @@ class CollectionScheduleServiceTest {
     @Test
     void createSchedule_WithNegativeVolume_ThrowsException() {
         createRequest.setEstimatedVolumeLiters(-50);
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
+        // pointRepository already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
@@ -396,7 +422,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(LocalDate.now().plusDays(1));
         schedule.setStartTime(LocalTime.of(10, 0));
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -425,7 +451,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(target.toLocalDate());
         schedule.setStartTime(target.toLocalTime());
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.cancelSchedule(schedule.getId(), "Emergência", establishmentUser, "127.0.0.1", "test-agent"));
@@ -441,7 +467,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(LocalDate.now().plusDays(1));
         schedule.setStartTime(LocalTime.of(10, 0));
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.cancelSchedule(schedule.getId(), "Emergência", establishmentUser, "127.0.0.1", "test-agent"));
@@ -459,7 +485,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(LocalDate.now().plusDays(1));
         schedule.setStartTime(LocalTime.of(10, 0));
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -479,7 +505,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(LocalDate.now());
         schedule.setStartTime(LocalTime.now().plusMinutes(30)); // 30 minutes from now
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -495,7 +521,7 @@ class CollectionScheduleServiceTest {
         CollectionSchedule schedule = createScheduleEntity();
         schedule.setCollector(collectorUser);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.cancelSchedule(schedule.getId(), "", collectorUser, "127.0.0.1", "test-agent"));
@@ -517,7 +543,7 @@ class CollectionScheduleServiceTest {
         CollectionSchedule schedule = createScheduleEntity();
         schedule.setCollector(otherCollector);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.cancelSchedule(schedule.getId(), "Imprevisto", collectorUser, "127.0.0.1", "test-agent"));
@@ -532,7 +558,7 @@ class CollectionScheduleServiceTest {
         CollectionSchedule schedule = createScheduleEntity();
         schedule.setCollector(null); // No collector
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.cancelSchedule(schedule.getId(), "Imprevisto", collectorUser, "127.0.0.1", "test-agent"));
@@ -549,10 +575,8 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(establishmentPoint);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
         // Should not throw NPE
         CollectionScheduleDTO result = scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
@@ -568,10 +592,8 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(establishmentPoint);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
         CollectionScheduleDTO result = scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
 
@@ -591,10 +613,8 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(establishmentPoint);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
         CollectionScheduleDTO result = scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
 
@@ -614,7 +634,7 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
         schedule.setCollectionPoint(establishmentPoint);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -632,7 +652,7 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.EN_ROUTE);
         schedule.setCollectionPoint(establishmentPoint);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -658,7 +678,7 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(establishmentPoint);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         // Mock recordRepository to return empty (no record exists)
         when(recordRepository.existsBySchedule(schedule)).thenReturn(false);
 
@@ -682,10 +702,8 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(establishmentPoint);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
         CollectionScheduleDTO result = scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
 
@@ -701,7 +719,7 @@ class CollectionScheduleServiceTest {
         schedule.setCollector(null);
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.confirmSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent"));
@@ -766,7 +784,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(LocalDate.now().plusDays(1));
         schedule.setStartTime(LocalTime.of(10, 0));
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -786,7 +804,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(LocalDate.now().plusDays(1));
         schedule.setStartTime(LocalTime.of(10, 0));
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -805,7 +823,7 @@ class CollectionScheduleServiceTest {
         schedule.setCollector(collectorUser);
         schedule.setScheduledDate(LocalDate.now()); // Today - collector can cancel anytime
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -826,9 +844,7 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
 
         when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
-        when(userRepository.findById(collectorUser.getId())).thenReturn(Optional.of(collectorUser));
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
+        // userRepository and scheduleRepository already mocked in setUp
 
         scheduleService.assignSchedule(schedule.getId(), collectorUser.getId(), adminUser, "127.0.0.1", "test-agent");
 
@@ -863,9 +879,7 @@ class CollectionScheduleServiceTest {
     void createSchedule_WithExchangeType_Success() {
         createRequest.setSaleType(CollectionSchedule.SaleType.EXCHANGE);
         createRequest.setBasePricePerLiter(null); // Not required for exchange
-        when(pointRepository.findById(establishmentPoint.getId())).thenReturn(Optional.of(establishmentPoint));
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        doNothing().when(auditLogService).logCreate(anyString(), any(), any(), anyString(), anyString(), anyString());
+        // pointRepository and scheduleRepository already mocked in setUp
 
         CollectionScheduleDTO result = scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent");
 
@@ -1040,7 +1054,7 @@ class CollectionScheduleServiceTest {
         schedule.setScheduledDate(LocalDate.now().plusDays(1));
         schedule.setStartTime(LocalTime.of(14, 0)); // 14:00
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         doNothing().when(auditLogService).logStatusChange(anyString(), any(), any(), anyString(), anyString(), anyString(), anyString());
 
@@ -1077,7 +1091,7 @@ class CollectionScheduleServiceTest {
         schedule.setStartTime(nowSaoPaulo.plusHours(3).toLocalTime()); // 3 horas no futuro
         schedule.setCollector(collectorUser); // Coletor atribuído
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(systemConfigService.getCancellationHoursBefore()).thenReturn(4); // Configurado 4 horas
 
         BusinessException exception = assertThrows(BusinessException.class,
@@ -1100,7 +1114,7 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
         schedule.setSaleType(CollectionSchedule.SaleType.EXCHANGE);
         when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        // scheduleRepository.save already mocked in setUp
 
         CollectionScheduleDTO result = scheduleService.acceptSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
 
@@ -1114,7 +1128,7 @@ class CollectionScheduleServiceTest {
         schedule.setCollector(null);
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
         when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        // scheduleRepository.save already mocked in setUp
 
         CollectionScheduleDTO result = scheduleService.acceptSchedule(
                 schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
@@ -1152,10 +1166,13 @@ class CollectionScheduleServiceTest {
         schedule.setCollector(adminUser);
         schedule.setStatus(CollectionSchedule.ScheduleStatus.ASSIGNED);
         when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
+        // scheduleRepository.save already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.acceptSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent"));
 
+        // The service checks: if status != PENDING -> INVALID_STATUS_TRANSITION
+        // Since status is ASSIGNED, it throws INVALID_STATUS_TRANSITION
         assertEquals("INVALID_STATUS_TRANSITION", exception.getErrorCode());
         verify(scheduleRepository, never()).save(any());
     }
@@ -1165,8 +1182,9 @@ class CollectionScheduleServiceTest {
     @Test
     void checkAndTriggerAlmostFullAlert_TriggersAt80Percent_NotifiesCollectorAndEstablishment() {
         // Dado: ponto com capacidade 1000L, volume 800L (80%), alerta não ativo
+        UUID pointId = UUID.fromString("99999999-9999-9999-9999-999999999999");
         CollectionPoint point = CollectionPoint.builder()
-                .id(UUID.randomUUID())
+                .id(pointId)
                 .name("Posto Teste")
                 .capacityLiters(1000)
                 .currentVolumeLiters(800)
@@ -1179,25 +1197,23 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(point);
 
-        // completeSchedule verifica existsBySchedule
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(pointRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Quando: completar agendamento (que chama checkAndTriggerAlmostFullAlert)
         scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
 
         // Então: deve notificar coletor e estabelecimento sobre quase cheio
-        verify(notificationService).notifyAlmostFull(collectorUser.getId(), point.getId(), point.getName());
-        verify(notificationService).notifyAlmostFull(establishmentUser.getId(), point.getId(), point.getName());
+        verify(notificationService).notifyAlmostFull(collectorUser.getId(), pointId, point.getName());
+        verify(notificationService).notifyAlmostFull(establishmentUser.getId(), pointId, point.getName());
     }
 
     @Test
     void checkAndTriggerAlmostFullAlert_DoesNotNotify_WhenBelow80Percent() {
         // Dado: ponto com capacidade 1000L, volume 700L (70%), abaixo do threshold
+        UUID pointId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         CollectionPoint point = CollectionPoint.builder()
-                .id(UUID.randomUUID())
+                .id(pointId)
                 .name("Posto Teste")
                 .capacityLiters(1000)
                 .currentVolumeLiters(700)
@@ -1210,10 +1226,8 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(point);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        // pointRepository.save não é chamado quando volume < 80% e alerta não ativo
 
         // Quando: completar agendamento
         scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
@@ -1225,8 +1239,9 @@ class CollectionScheduleServiceTest {
     @Test
     void checkAndTriggerAlmostFullAlert_DoesNotNotify_WhenAlertAlreadyActive() {
         // Dado: ponto com alerta já ativo
+        UUID pointId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
         CollectionPoint point = CollectionPoint.builder()
-                .id(UUID.randomUUID())
+                .id(pointId)
                 .name("Posto Teste")
                 .capacityLiters(1000)
                 .currentVolumeLiters(850)
@@ -1240,10 +1255,8 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(point);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        // pointRepository.save não é chamado quando alerta já ativo (não re-dispara)
 
         // Quando: completar agendamento
         scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");
@@ -1255,8 +1268,9 @@ class CollectionScheduleServiceTest {
     @Test
     void checkAndTriggerAlmostFullAlert_ResetsAlert_WhenVolumeDropsBelow70Percent() {
         // Dado: ponto com alerta ativo (85%), mas volume cai para 60%
+        UUID pointId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
         CollectionPoint point = CollectionPoint.builder()
-                .id(UUID.randomUUID())
+                .id(pointId)
                 .name("Posto Teste")
                 .capacityLiters(1000)
                 .currentVolumeLiters(600) // 60% - abaixo de 70%
@@ -1270,10 +1284,8 @@ class CollectionScheduleServiceTest {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.IN_PROGRESS);
         schedule.setCollectionPoint(point);
 
-        when(scheduleRepository.findById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(scheduleRepository.findByIdForUpdate(schedule.getId())).thenReturn(Optional.of(schedule));
         when(recordRepository.existsBySchedule(schedule)).thenReturn(true);
-        when(scheduleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(pointRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Quando: completar agendamento
         scheduleService.completeSchedule(schedule.getId(), collectorUser, "127.0.0.1", "test-agent");

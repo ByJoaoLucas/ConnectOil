@@ -179,8 +179,8 @@ describe('SchedulesPage', () => {
       expect(screen.queryByText('Novo Agendamento')).not.toBeInTheDocument();
     });
 
-    it('hides collector field for COLLECTOR role (only ADMIN can choose collector)', () => {
-      useAuth.mockReturnValue({user: mockAdminUser});
+    it('hides collector field for ESTABLISHMENT role (only ADMIN can choose collector)', () => {
+      useAuth.mockReturnValue({user: mockEstablishmentUser});
       render(<SchedulesPage/>);
 
       fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));

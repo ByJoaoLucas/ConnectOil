@@ -7,8 +7,10 @@ import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.CollectionSchedule;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.CollectionPointRepository;
+import com.oilcollection.repository.CollectionRecordRepository;
 import com.oilcollection.repository.CollectionScheduleRepository;
 import com.oilcollection.repository.UserRepository;
+import com.oilcollection.service.CollectionProximityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -32,6 +34,8 @@ public class CollectionScheduleService {
     private final CollectionScheduleRepository scheduleRepository;
     private final CollectionPointRepository pointRepository;
     private final UserRepository userRepository;
+    private final CollectionRecordRepository recordRepository;
+    private final CollectionProximityService proximityService;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final SystemConfigService systemConfigService;
@@ -221,8 +225,27 @@ public class CollectionScheduleService {
                 throw new BusinessException("Você só pode criar agendamentos nos seus próprios pontos de coleta", "POINT_NOT_OWNED");
             }
             log.debug("{} Agendamento criado por estabelecimento sem coletor atribuído (status PENDING)", LOG_PREFIX);
+        } else if (createdBy.getRole() == User.UserRole.COLLECTOR) {
+            // Collector can create schedule for themselves without providing collectorId
+            if (request.getCollectorId() == null) {
+                collector = createdBy;
+                log.debug("{} Coletor criando agendamento para si mesmo: {}", LOG_PREFIX, collector.getEmail());
+            } else {
+                // If collectorId provided, verify it's the same collector
+                if (!request.getCollectorId().equals(createdBy.getId())) {
+                    log.warn("{} Coletor {} tentou criar agendamento para outro coletor: {}", LOG_PREFIX, createdBy.getEmail(), request.getCollectorId());
+                    throw new BusinessException("Coletor só pode criar agendamentos para si mesmo", "UNAUTHORIZED_ACTION");
+                }
+                collector = createdBy;
+            }
+            // Check if point is assigned to another collector
+            if (point.getCollector() != null && !point.getCollector().getId().equals(collector.getId())) {
+                log.warn("{} Ponto {} já atribuído a outro coletor: {}", LOG_PREFIX, point.getId(), point.getCollector().getId());
+                throw new BusinessException("Este ponto de coleta está atribuído a outro coletor", "POINT_ASSIGNED_TO_OTHER");
+            }
+            log.debug("{} Agendamento criado com coletor atribuído: {}", LOG_PREFIX, collector.getEmail());
         } else {
-            // ADMIN or COLLECTOR must provide collector
+            // ADMIN must provide collector
             if (request.getCollectorId() == null) {
                 log.warn("{} Tentativa de criar agendamento sem coletor por usuário: {} (role: {})", LOG_PREFIX, createdBy.getEmail(), createdBy.getRole());
                 throw new BusinessException("Coletor é obrigatório", "COLLECTOR_REQUIRED");
@@ -254,6 +277,24 @@ public class CollectionScheduleService {
             throw new BusinessException("Não é possível criar um agendamento para uma data ou horário no passado.", "SCHEDULE_IN_PAST");
         }
 
+        // US02 - Validate weekend (Saturday=6, Sunday=7)
+        if (request.getScheduledDate().getDayOfWeek().getValue() >= 6) {
+            log.warn("{} Tentativa de criar agendamento em fim de semana: {}", LOG_PREFIX, request.getScheduledDate());
+            throw new BusinessException("Não é possível agendar coletas em fins de semana", "SCHEDULE_WEEKEND");
+        }
+
+        // US02 - Validate business hours (8:00-18:00)
+        if (request.getStartTime().isBefore(LocalTime.of(8, 0)) || request.getStartTime().isAfter(LocalTime.of(18, 0))) {
+            log.warn("{} Tentativa de criar agendamento fora do horário comercial: {}", LOG_PREFIX, request.getStartTime());
+            throw new BusinessException("Horário de agendamento deve estar entre 08:00 e 18:00", "SCHEDULE_OUTSIDE_BUSINESS_HOURS");
+        }
+
+        // US02 - Validate volume (must be > 0)
+        if (request.getEstimatedVolumeLiters() == null || request.getEstimatedVolumeLiters() <= 0) {
+            log.warn("{} Tentativa de criar agendamento com volume inválido: {}", LOG_PREFIX, request.getEstimatedVolumeLiters());
+            throw new BusinessException("Volume estimado deve ser maior que zero", "INVALID_VOLUME");
+        }
+
         // Validate sale type and price
         if (request.getSaleType() == null) {
             request.setSaleType(CollectionSchedule.SaleType.SALE);
@@ -281,6 +322,7 @@ public class CollectionScheduleService {
         schedule.setStatus(CollectionSchedule.ScheduleStatus.PENDING);
         schedule.setEstimatedVolumeLiters(request.getEstimatedVolumeLiters());
         schedule.setNotes(request.getNotes());
+        schedule.setOilType(request.getOilType()); // US02 - Oil type
 
         // US02, US06 - Sale/Exchange type and time window
         schedule.setSaleType(request.getSaleType());
@@ -382,7 +424,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO assignSchedule(UUID id, UUID collectorId, User assignedBy, String ipAddress, String userAgent) {
         log.info("{} Atribuindo agendamento ID: {} para coletor ID: {} por usuário: {}", LOG_PREFIX, id, collectorId, assignedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para atribuição: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -433,7 +475,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO confirmSchedule(UUID id, User confirmedBy, String ipAddress, String userAgent) {
         log.info("{} Confirmando agendamento ID: {} por coletor: {}", LOG_PREFIX, id, confirmedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para confirmação: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -475,7 +517,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO acceptSchedule(UUID id, User acceptedBy, String ipAddress, String userAgent) {
         log.info("{} Aceitando agendamento ID: {} por coletor: {}", LOG_PREFIX, id, acceptedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para aceite: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -496,6 +538,9 @@ public class CollectionScheduleService {
             log.warn("{} Tentativa de aceitar agendamento já atribuído: {} (coletor: {})", LOG_PREFIX, id, schedule.getCollector().getName());
             throw new BusinessException("Esta coleta já foi aceita por outro coletor", "SCHEDULE_ALREADY_ASSIGNED");
         }
+
+        // Check if collection point is within collector's radius
+        proximityService.ensureWithinRange(acceptedBy, schedule.getCollectionPoint());
 
         String oldValues = toJson(schedule);
 
@@ -527,7 +572,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO startSchedule(UUID id, User startedBy, String ipAddress, String userAgent) {
         log.info("{} Iniciando agendamento (em rota) ID: {} por usuário: {}", LOG_PREFIX, id, startedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para início: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -563,7 +608,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO arriveAtPoint(UUID id, User arrivedBy, String ipAddress, String userAgent) {
         log.info("{} Coletor chegou ao ponto - agendamento ID: {} por usuário: {}", LOG_PREFIX, id, arrivedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para chegada: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -592,7 +637,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO completeSchedule(UUID id, User completedBy, String ipAddress, String userAgent) {
         log.info("{} Concluindo agendamento ID: {} por usuário: {}", LOG_PREFIX, id, completedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para conclusão: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -601,6 +646,12 @@ public class CollectionScheduleService {
         if (schedule.getStatus() != CollectionSchedule.ScheduleStatus.IN_PROGRESS) {
             log.warn("{} Tentativa de concluir agendamento com status inválido: {} (status: {})", LOG_PREFIX, id, schedule.getStatus());
             throw new BusinessException("Agendamento deve estar em andamento para concluir", "INVALID_STATUS_TRANSITION");
+        }
+
+        // US05 - Verificar se existe registro de pesagem antes de concluir
+        if (!recordRepository.existsBySchedule(schedule)) {
+            log.warn("{} Tentativa de concluir agendamento sem registro de pesagem: {}", LOG_PREFIX, id);
+            throw new BusinessException("É necessário registrar a pesagem antes de concluir a coleta", "RECORD_REQUIRED");
         }
 
         String oldValues = toJson(schedule);
@@ -637,7 +688,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO cancelSchedule(UUID id, String reason, User cancelledBy, String ipAddress, String userAgent) {
         log.info("{} Cancelando agendamento ID: {} por usuário: {} (role: {}), motivo: {}", LOG_PREFIX, id, cancelledBy.getEmail(), cancelledBy.getRole(), reason);
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para cancelamento: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -721,7 +772,7 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO rescheduleSchedule(UUID id, LocalDate newDate, LocalTime newStartTime, User rescheduledBy, String ipAddress, String userAgent) {
         log.info("{} Reagendando agendamento ID: {} para {} {} por usuário: {}", LOG_PREFIX, id, newDate, newStartTime != null ? newStartTime : "", rescheduledBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para reagendamento: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
@@ -783,7 +834,7 @@ public class CollectionScheduleService {
     public void deleteSchedule(UUID id, User deletedBy, String ipAddress, String userAgent) {
         log.info("{} Excluindo agendamento ID: {} por usuário: {}", LOG_PREFIX, id, deletedBy.getEmail());
 
-        CollectionSchedule schedule = scheduleRepository.findById(id)
+        CollectionSchedule schedule = scheduleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     log.warn("{} Agendamento não encontrado para exclusão: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Schedule", "id", id);
