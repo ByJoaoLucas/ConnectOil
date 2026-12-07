@@ -258,13 +258,14 @@ describe('SchedulesPage', () => {
       expect(screen.getByLabelText('Janela de Horário')).toBeInTheDocument();
     });
 
-    it('offers weekday-safe date selection, business-hour slots, and an oil type', () => {
+    it('offers weekday-safe date selection, auto-filled hours from collection point, and an oil type', () => {
       render(<SchedulesPage/>);
       fireEvent.click(screen.getByRole('button', {name: 'Novo Agendamento'}));
 
-      const startTime = screen.getByLabelText('Horário Início *');
-      expect(Array.from(startTime.querySelectorAll('option')).map((option) => option.value))
-          .toEqual(Array.from({length: 11}, (_, index) => `${String(index + 8).padStart(2, '0')}:00`));
+      // Horários são preenchidos automaticamente baseados no ponto de coleta
+      // Não há mais campos de seleção manual de horário
+      expect(screen.queryByLabelText('Horário Início *')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Horário Fim *')).not.toBeInTheDocument();
       expect(screen.getByLabelText('Tipo de Óleo *')).toHaveValue('vegetal');
       expect(screen.getByRole('option', {name: 'Óleo vegetal'})).toBeInTheDocument();
       expect(screen.getByRole('option', {name: 'Gordura animal'})).toBeInTheDocument();

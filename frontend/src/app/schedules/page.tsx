@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { schedulesApi, collectionPointsApi, usersApi, dashboardApi } from '@/lib/api';
-import { CollectionSchedule, CollectionPoint, User, SaleType, DashboardStatsDTO } from '@/types';
+import { CollectionSchedule, CollectionPoint, User, SaleType, DashboardStatsDTO, OperatingHours, AcceptedOilTypes } from '@/types';
 import toast from 'react-hot-toast';
 import {
   Plus,
@@ -45,15 +45,15 @@ interface ScheduleFormData {
   collectorId?: string;
   scheduledDate: string;
   startTime: string;
-  endTime?: string;
+  endTime: string;
   notes?: string;
-  estimatedVolumeLiters?: number;
+  estimatedVolumeLiters: number;
   saleType: SaleType;
-  oilType: 'vegetal' | 'animal';
+  oilType: string;
   timeWindow?: string;
 }
 
-const SCHEDULE_HOURS = Array.from({ length: 11 }, (_, index) => {
+const SCHEDULE_HOURS = Array.from({ length: 15 }, (_, index) => {
   const hour = String(index + 8).padStart(2, '0');
   return `${hour}:00`;
 });
@@ -119,23 +119,15 @@ const scheduleSchema = z.object({
   collectorId: z.string().uuid('Selecione um coletor válido').optional().or(z.literal('')),
   scheduledDate: z.string().min(1, 'Data é obrigatória'),
   startTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Horário inválido (HH:MM)'),
-  endTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Horário inválido (HH:MM)').optional().or(z.literal('')),
+  endTime: z.string().regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Horário inválido (HH:MM)'),
   notes: z.string().max(500).optional(),
-  estimatedVolumeLiters: z.number().min(1).max(9999999).optional(),
+  estimatedVolumeLiters: z.number().min(1, 'Volume estimado deve ser maior que zero').max(9999999),
   saleType: z.enum(['SALE', 'EXCHANGE']),
-  oilType: z.enum(['vegetal', 'animal']),
+  oilType: z.string().min(1, 'Tipo de óleo é obrigatório'),
   timeWindow: z.string().optional(),
 }).refine((data) => !isWeekendDate(data.scheduledDate), {
   message: 'Agendamentos são permitidos somente de segunda a sexta-feira.',
   path: ['scheduledDate'],
-}).refine((data) => SCHEDULE_HOURS.includes(data.startTime), {
-  message: 'Escolha um horário entre 08:00 e 18:00.',
-  path: ['startTime'],
-}).refine((data) => !data.endTime || (
-  SCHEDULE_HOURS.includes(data.endTime) && data.endTime > data.startTime
-), {
-  message: 'O horário de fim deve ser posterior ao início e até 18:00.',
-  path: ['endTime'],
 }).refine((data) => !isDateTimeInPast(data.scheduledDate, data.startTime), {
   message: 'Não é possível criar um agendamento para uma data ou horário no passado.',
   path: ['scheduledDate'],
@@ -341,7 +333,7 @@ export default function SchedulesPage() {
   });
 
   const handleSubmit = (data: ScheduleFormData) => {
-    const normalizedData = { ...data, endTime: data.endTime || undefined };
+    const normalizedData = { ...data, endTime: data.endTime };
     // For ESTABLISHMENT, ensure collectorId is not sent
     const payload = isEstablishment ? { ...normalizedData, collectorId: undefined } : normalizedData;
     if (editingSchedule) {
@@ -822,6 +814,9 @@ function ScheduleForm({
     const [year, month] = initialDate.split('-').map(Number);
     return new Date(year, month - 1, 1);
   });
+  const [selectedPointDetails, setSelectedPointDetails] = useState<CollectionPoint | null>(null);
+  const [acceptedOilTypes, setAcceptedOilTypes] = useState<AcceptedOilTypes>(['vegetal', 'animal']);
+
   const { register, handleSubmit, setValue, watch, clearErrors, formState: { errors } } = useForm<ScheduleFormData>({
     resolver: zodResolver(scheduleSchema),
     defaultValues: {
@@ -829,9 +824,9 @@ function ScheduleForm({
       collectorId: '',
       scheduledDate: getDefaultScheduleDate(),
       startTime: getDefaultStartTime(getDefaultScheduleDate()),
-      endTime: '',
+      endTime: getDefaultStartTime(getDefaultScheduleDate()),
       notes: '',
-      estimatedVolumeLiters: undefined,
+      estimatedVolumeLiters: 0,
       saleType: 'SALE',
       oilType: 'vegetal',
       timeWindow: '',
@@ -846,7 +841,7 @@ function ScheduleForm({
     setValue('startTime', initialData.startTime ? initialData.startTime.slice(0, 5) : '');
     setValue('endTime', initialData.endTime ? initialData.endTime.slice(0, 5) : '');
     setValue('notes', initialData.notes || '');
-    setValue('estimatedVolumeLiters', initialData.estimatedVolumeLiters);
+    setValue('estimatedVolumeLiters', initialData.estimatedVolumeLiters || 0);
     setValue('saleType', initialData.saleType || 'SALE');
     setValue('oilType', initialData.oilType || 'vegetal');
     setValue('timeWindow', initialData.timeWindow || '');
@@ -858,12 +853,71 @@ function ScheduleForm({
     }
   }, [initialCollectionPointId, initialData, setValue]);
 
+  // Buscar detalhes do ponto quando collectionPointId mudar
+  const watchedCollectionPointId = watch('collectionPointId');
+  useEffect(() => {
+    if (watchedCollectionPointId) {
+      const point = points.find(p => p.id === watchedCollectionPointId);
+      if (point) {
+        setSelectedPointDetails(point);
+        // Parse acceptedOilTypes
+        if (point.acceptedOilTypes) {
+          try {
+            const parsed = JSON.parse(point.acceptedOilTypes);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setAcceptedOilTypes(parsed);
+              // Set default oilType to first accepted type if not already set
+              const currentOilType = watch('oilType');
+              if (!currentOilType || !parsed.includes(currentOilType)) {
+                setValue('oilType', parsed[0]);
+              }
+            } else {
+              setAcceptedOilTypes(['vegetal', 'animal']);
+            }
+          } catch {
+            setAcceptedOilTypes(['vegetal', 'animal']);
+          }
+        } else {
+          setAcceptedOilTypes(['vegetal', 'animal']);
+        }
+      }
+    } else {
+      setSelectedPointDetails(null);
+      setAcceptedOilTypes(['vegetal', 'animal']);
+    }
+  }, [watchedCollectionPointId, points, setValue, watch]);
+
+  // Auto-preencher horários quando ponto e data forem selecionados
+  const selectedDate = watch('scheduledDate');
+  useEffect(() => {
+    if (selectedPointDetails && selectedDate && selectedPointDetails.operatingHours) {
+      try {
+        const hours: OperatingHours = JSON.parse(selectedPointDetails.operatingHours);
+        // Use parseLocalDate para evitar bug de fuso UTC (parseia YYYY-MM-DD como local)
+        const dayOfWeek = parseLocalDate(selectedDate).getDay(); // 0=Dom, 1=Seg...
+        const dayKeys: (keyof OperatingHours)[] = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+        const dayKey = dayKeys[dayOfWeek];
+
+        if (hours[dayKey]) {
+          const [open, close] = hours[dayKey].split('-');
+          if (open && close) {
+            setValue('startTime', open.trim());
+            setValue('endTime', close.trim());
+            clearErrors('startTime');
+            clearErrors('endTime');
+          }
+        }
+      } catch {
+        // Se erro no parse, manter valores atuais
+      }
+    }
+  }, [selectedPointDetails, selectedDate, setValue, clearErrors]);
+
   const activePoints = points.filter(p => p.status === 'ACTIVE');
   const activeCollectors = collectors.filter(c => c.isActive);
 
   const watchedSaleType = watch('saleType');
   const watchedTimeWindow = watch('timeWindow');
-  const selectedDate = watch('scheduledDate');
   const calendarDays = getCalendarDays(visibleMonth);
   const today = getLocalDateString();
   const canShowPreviousMonth = visibleMonth.getFullYear() > new Date().getFullYear()
@@ -976,31 +1030,21 @@ function ScheduleForm({
         </div>
 
         <div>
-          <label htmlFor="startTime" className="label">Horário Início *</label>
-          <select
-            id="startTime"
-            {...register('startTime')}
-            className={`input ${errors.startTime ? 'input-error' : ''}`}
-          >
-            {SCHEDULE_HOURS.map((time) => <option key={time} value={time}>{time}</option>)}
-          </select>
-          {errors.startTime && <p className="error-message">{errors.startTime.message}</p>}
-        </div>
-
-        <div>
-          <label htmlFor="endTime" className="label">Horário Fim</label>
-          <select id="endTime" {...register('endTime')} className="input">
-            <option value="">Não informado</option>
-            {SCHEDULE_HOURS.map((time) => <option key={time} value={time}>{time}</option>)}
-          </select>
-          {errors.endTime && <p className="error-message">{errors.endTime.message}</p>}
-        </div>
-
-        <div>
           <label htmlFor="oilType" className="label">Tipo de Óleo *</label>
           <select id="oilType" {...register('oilType')} className={`input ${errors.oilType ? 'input-error' : ''}`}>
-            <option value="vegetal">Óleo vegetal</option>
-            <option value="animal">Gordura animal</option>
+            {acceptedOilTypes.map((oil) => {
+              const oilLabels: Record<string, string> = {
+                vegetal: 'Óleo vegetal',
+                animal: 'Gordura animal',
+                industrial: 'Óleo industrial',
+                misto: 'Misto',
+              };
+              return (
+                <option key={oil} value={oil}>
+                  {oilLabels[oil] || oil.charAt(0).toUpperCase() + oil.slice(1)}
+                </option>
+              );
+            })}
           </select>
           {errors.oilType && <p className="error-message">{errors.oilType.message}</p>}
         </div>
@@ -1029,17 +1073,18 @@ function ScheduleForm({
         )}
 
         <div>
-          <label htmlFor="estimatedVolumeLiters" className="label">Volume Estimado (L)</label>
+          <label htmlFor="estimatedVolumeLiters" className="label">Volume Estimado (L) *</label>
           <input
             id="estimatedVolumeLiters"
             type="number"
             min="1"
             max="9999999"
             {...register('estimatedVolumeLiters', { valueAsNumber: true })}
-            className="input"
+            className={`input ${errors.estimatedVolumeLiters ? 'input-error' : ''}`}
             placeholder="Ex: 500"
             maxLength={7}
           />
+          {errors.estimatedVolumeLiters && <p className="error-message">{errors.estimatedVolumeLiters.message}</p>}
         </div>
 
         <div className="md:col-span-2">
