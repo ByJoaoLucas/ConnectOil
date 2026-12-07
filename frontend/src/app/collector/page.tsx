@@ -14,7 +14,6 @@ import {
   Calendar,
   Clock,
   Truck,
-  Filter,
   RefreshCw,
   Map,
   List,
@@ -27,8 +26,13 @@ import {
   User,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Package,
+  RotateCcw,
+  Archive,
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
 
@@ -52,7 +56,11 @@ export default function CollectorDashboardPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
-  const [statusFilter, setStatusFilter] = useState<ScheduleStatus | 'ALL'>('ALL');
+
+  // Status filter categories for collector
+  type CollectorStatusFilter = 'ALL' | 'ASSIGNED' | 'EN_ROUTE' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  const [statusFilter, setStatusFilter] = useState<CollectorStatusFilter>('ALL');
+
   const [dateFilter, setDateFilter] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   const [cityFilter, setCityFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
@@ -91,8 +99,92 @@ export default function CollectorDashboardPage() {
   });
 
   const allSchedules: CollectionSchedule[] = schedulesData?.data || [];
-  const schedules = allSchedules
-    .filter((schedule: CollectionSchedule) => statusFilter === 'ALL' || schedule.status === statusFilter);
+
+  // Helper to determine schedule status category
+  const getScheduleCategory = (schedule: CollectionSchedule): CollectorStatusFilter => {
+    // PENDING without collectorId are shown in "Coletas Disponíveis" card, not here
+    if (schedule.status === 'PENDING' && !schedule.collectorId) return 'ALL'; // Will be filtered out
+    // PENDING with collectorId or CONFIRMED -> Atribuídas
+    if (schedule.status === 'PENDING' || schedule.status === 'CONFIRMED') return 'ASSIGNED';
+    // ASSIGNED status -> Atribuídas
+    if (schedule.status === 'ASSIGNED') return 'ASSIGNED';
+    if (schedule.status === 'EN_ROUTE') return 'EN_ROUTE';
+    if (schedule.status === 'IN_PROGRESS') return 'IN_PROGRESS';
+    if (schedule.status === 'COMPLETED') return 'COMPLETED';
+    return 'CANCELLED'; // CANCELLED, RESCHEDULED
+  };
+
+  // Calculate counts for each status category (excluding available collections)
+  const mainSchedules = allSchedules.filter(s => !(s.status === 'PENDING' && !s.collectorId));
+  const statusCounts = {
+    ALL: mainSchedules.length,
+    ASSIGNED: mainSchedules.filter(s => getScheduleCategory(s) === 'ASSIGNED').length,
+    EN_ROUTE: mainSchedules.filter(s => getScheduleCategory(s) === 'EN_ROUTE').length,
+    IN_PROGRESS: mainSchedules.filter(s => getScheduleCategory(s) === 'IN_PROGRESS').length,
+    COMPLETED: mainSchedules.filter(s => getScheduleCategory(s) === 'COMPLETED').length,
+    CANCELLED: mainSchedules.filter(s => getScheduleCategory(s) === 'CANCELLED').length,
+  };
+
+  // Status filter options for pills with explicit colors
+  const statusOptions: {
+    value: CollectorStatusFilter;
+    label: string;
+    icon: React.ReactNode;
+    textColor: string;
+    bgColor: string;
+    badgeBgColor: string;
+    badgeTextColor: string;
+  }[] = [
+    { value: 'ALL', label: 'Todos', icon: <Package className="w-4 h-4" />, textColor: 'text-gray-600', bgColor: 'bg-gray-600', badgeBgColor: 'bg-gray-200', badgeTextColor: 'text-gray-600' },
+    { value: 'ASSIGNED', label: 'Atribuídas', icon: <Calendar className="w-4 h-4" />, textColor: 'text-blue-600', bgColor: 'bg-blue-600', badgeBgColor: 'bg-blue-200', badgeTextColor: 'text-blue-600' },
+    { value: 'EN_ROUTE', label: 'Em rota', icon: <Navigation className="w-4 h-4" />, textColor: 'text-orange-600', bgColor: 'bg-orange-600', badgeBgColor: 'bg-orange-200', badgeTextColor: 'text-orange-600' },
+    { value: 'IN_PROGRESS', label: 'Em andamento', icon: <RotateCcw className="w-4 h-4" />, textColor: 'text-yellow-600', bgColor: 'bg-yellow-600', badgeBgColor: 'bg-yellow-200', badgeTextColor: 'text-yellow-600' },
+    { value: 'COMPLETED', label: 'Concluídas', icon: <CheckCircle className="w-4 h-4" />, textColor: 'text-green-600', bgColor: 'bg-green-600', badgeBgColor: 'bg-green-200', badgeTextColor: 'text-green-600' },
+    { value: 'CANCELLED', label: 'Canceladas', icon: <Archive className="w-4 h-4" />, textColor: 'text-red-600', bgColor: 'bg-red-600', badgeBgColor: 'bg-red-200', badgeTextColor: 'text-red-600' },
+  ];
+
+  // Filter schedules by status category
+  const filteredSchedules = mainSchedules.filter((schedule: CollectionSchedule) => {
+    if (statusFilter === 'ALL') return true;
+    return getScheduleCategory(schedule) === statusFilter;
+  });
+
+  // Sort schedules:
+  // 1. Open collections (not completed) first, ordered by scheduledDate ascending (nearest first)
+  // 2. Completed collections, ordered by completedAt descending (most recent first)
+  const sortSchedules = (schedules: CollectionSchedule[]): CollectionSchedule[] => {
+    const openStatuses: ScheduleStatus[] = ['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'];
+    const completedStatuses: ScheduleStatus[] = ['COMPLETED'];
+
+    const open = schedules.filter(s => openStatuses.includes(s.status as ScheduleStatus));
+    const completed = schedules.filter(s => completedStatuses.includes(s.status as ScheduleStatus));
+    const others = schedules.filter(s => !openStatuses.includes(s.status as ScheduleStatus) && !completedStatuses.includes(s.status as ScheduleStatus));
+
+    // Sort open by scheduledDate ascending (nearest first)
+    open.sort((a, b) => {
+      const dateA = parseISO(a.scheduledDate).getTime();
+      const dateB = parseISO(b.scheduledDate).getTime();
+      return dateA - dateB;
+    });
+
+    // Sort completed by completedAt descending (most recent first)
+    completed.sort((a, b) => {
+      const dateA = a.completedAt ? parseISO(a.completedAt).getTime() : 0;
+      const dateB = b.completedAt ? parseISO(b.completedAt).getTime() : 0;
+      return dateB - dateA;
+    });
+
+    // Others (CANCELLED, RESCHEDULED) - keep original order or sort by scheduledDate
+    others.sort((a, b) => {
+      const dateA = parseISO(a.scheduledDate).getTime();
+      const dateB = parseISO(b.scheduledDate).getTime();
+      return dateA - dateB;
+    });
+
+    return [...open, ...completed, ...others];
+  };
+
+  const schedules = sortSchedules(filteredSchedules);
   const points: CollectionPoint[] = pointsData?.data || [];
 
   // Filter points by status if needed
@@ -101,7 +193,7 @@ export default function CollectorDashboardPage() {
     return statusFilter === 'ALL' || hasScheduleToday;
   });
 
-  // Group schedules by status
+  // Group schedules by status (for stats)
   const schedulesByStatus = {
     PENDING: schedules.filter(s => s.status === 'PENDING'),
     CONFIRMED: schedules.filter(s => s.status === 'CONFIRMED' || s.status === 'ASSIGNED'),
@@ -235,6 +327,11 @@ export default function CollectorDashboardPage() {
     completed: schedulesByStatus.COMPLETED.length,
   };
 
+  // Available collections: PENDING schedules without collector assigned
+  const availableSchedules = allSchedules.filter(
+    (s) => s.status === 'PENDING' && !s.collectorId
+  );
+
   if (!user || user.role !== 'COLLECTOR') {
     return (
       <div className="card">
@@ -292,7 +389,7 @@ export default function CollectorDashboardPage() {
       {/* Stats Cards */}
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <StatCard title="Agendamentos" value={stats.totalToday} icon={<Calendar className="w-5 h-5" />} color="text-blue-600" bgColor="bg-blue-100" />
-        <StatCard title="Pendentes" value={stats.pending} icon={<Clock className="w-5 h-5" />} color="text-gray-600" bgColor="bg-gray-100" />
+        <StatCard title="Disponíveis" value={stats.pending} icon={<Clock className="w-5 h-5" />} color="text-gray-600" bgColor="bg-gray-100" />
         <StatCard title="Em Andamento" value={stats.inProgress} icon={<Truck className="w-5 h-5" />} color="text-yellow-600" bgColor="bg-yellow-100" />
         <StatCard title="Concluídos" value={stats.completed} icon={<CheckCircle className="w-5 h-5" />} color="text-green-600" bgColor="bg-green-100" />
       </div>
@@ -319,6 +416,99 @@ export default function CollectorDashboardPage() {
             Atualizar localização
           </button>
         </div>
+      )}
+
+      {/* Coletas Disponíveis */}
+      {availableSchedules.length > 0 && (
+        <section className="card" aria-labelledby="available-collections-heading">
+          <div className="card-header flex items-center justify-between gap-3">
+            <div>
+              <h2 id="available-collections-heading" className="text-lg font-semibold text-gray-900">
+                Coletas Disponíveis
+              </h2>
+              <p className="text-sm text-gray-500">
+              </p>
+            </div>
+            <Clock className="h-5 w-5 shrink-0 text-primary-600" aria-hidden="true" />
+          </div>
+          <div className="card-body p-0">
+            <div className="space-y-3">
+              {availableSchedules.map((schedule) => {
+                const point = getPointForSchedule(schedule);
+                const address = point
+                  ? [point.address, point.neighborhood, `${point.city}/${point.state}`].filter(Boolean).join(', ')
+                  : [schedule.collectionPointAddress, schedule.collectionPointNeighborhood, `${schedule.collectionPointCity || ''}/${schedule.collectionPointState || ''}`]
+                    .filter(Boolean).join(', ');
+
+                const scheduledDate = parseISO(schedule.scheduledDate);
+                const dayName = format(scheduledDate, 'EEEE', { locale: ptBR });
+                const formattedDate = format(scheduledDate, 'dd/MM/yyyy', { locale: ptBR });
+                const capitalizedDay = dayName.charAt(0).toUpperCase() + dayName.slice(1);
+                const distanceKm = point?.distanceKm;
+
+                return (
+                  <article
+                    key={schedule.id}
+                    className="min-w-0 rounded-lg border border-green-200 bg-green-50 p-4"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                      <h3 className="min-w-0 break-words text-base font-semibold text-gray-900">
+                        {schedule.collectionPointName}
+                      </h3>
+                      <span className="badge shrink-0 bg-green-100 text-green-800">
+                        Disponível
+                      </span>
+                    </div>
+                    <p className="mt-2 break-words text-sm text-gray-700">{address}</p>
+
+                    <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                      {distanceKm != null && (
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-primary-600 shrink-0" />
+                          <div>
+                            <dt className="text-xs text-gray-500">Distância</dt>
+                            <dd className="font-medium text-gray-900">{distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km</dd>
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-primary-600 shrink-0" />
+                        <div>
+                          <dt className="text-xs text-gray-500">Dia e horário</dt>
+                          <dd className="font-medium text-gray-900">{capitalizedDay}, {formattedDate} - {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}</dd>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Package className="w-4 h-4 text-primary-600 shrink-0" />
+                        <div>
+                          <dt className="text-xs text-gray-500">Volume estimado</dt>
+                          <dd className="font-medium text-gray-900">{schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}</dd>
+                        </div>
+                      </div>
+                    </dl>
+
+                    <div className="mt-4 flex flex-wrap gap-2 sm:gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleAccept(schedule.id)}
+                        disabled={!hasBaseLocation}
+                        title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
+                        className="btn-success min-h-11 flex-1 sm:flex-none text-sm px-4 font-medium"
+                      >
+                        <CheckCircle className="mr-1 h-4 w-4" />
+                        Aceitar coleta
+                      </button>
+                      <a href={getDirectionsUrl(point, schedule)} target="_blank" rel="noreferrer" className="btn-outline min-h-11 flex-1 sm:flex-none text-sm px-4 font-medium">
+                        <Navigation className="mr-1 h-4 w-4" />
+                        Rota
+                      </a>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
       )}
 
       <section className="card" aria-labelledby="nearby-establishments-heading">
@@ -406,24 +596,40 @@ export default function CollectorDashboardPage() {
       {/* Filters */}
       <div className="card">
         <div className="card-body p-4 sm:p-6">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div className="relative flex-1">
-              <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as ScheduleStatus | 'ALL')}
-                className="input pl-10 pr-10 appearance-none"
-              >
-                <option value="ALL">Todos os status</option>
-                <option value="PENDING">Pendente</option>
-                <option value="CONFIRMED">Confirmado</option>
-                <option value="ASSIGNED">Atribuído</option>
-                <option value="EN_ROUTE">A caminho</option>
-                <option value="IN_PROGRESS">Em Andamento</option>
-                <option value="COMPLETED">Concluído</option>
-                <option value="CANCELLED">Cancelado</option>
-              </select>
+          {/* Status Filter Pills */}
+          <div className="mb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-gray-600 shrink-0">Status:</span>
+              <div className="flex flex-wrap gap-2">
+                {statusOptions.map((option) => {
+                  const count = statusCounts[option.value];
+                  const isActive = statusFilter === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setStatusFilter(option.value)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
+                        isActive
+                          ? `${option.bgColor} text-white`
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      }`}
+                    >
+                      <span className={option.textColor}>{option.icon}</span>
+                      <span>{option.label}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                        isActive ? 'bg-white/30' : `${option.badgeBgColor} ${option.badgeTextColor}`
+                      }`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <div className="grid grid-cols-2 gap-2 sm:flex sm:space-x-2">
               <button
                 onClick={() => setViewMode('list')}
@@ -551,6 +757,17 @@ function ScheduleListView({
   isArriving: boolean;
   isCancelling: boolean;
 }) {
+  const ITEMS_PER_PAGE = 5;
+  const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.ceil(schedules.length / ITEMS_PER_PAGE);
+
+  // Reset to first page when schedules change
+  // Note: We don't reset when filtering by status because the status filter is handled outside
+
+  // Calculate paginated schedules
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const paginatedSchedules = schedules.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+
   if (isLoading) {
     return (
       <div className="flex h-64 items-center justify-center" role="status">
@@ -582,7 +799,7 @@ function ScheduleListView({
 
   return (
     <div className="space-y-3">
-      {schedules.map((schedule) => {
+      {paginatedSchedules.map((schedule) => {
         const point = getPointForSchedule(schedule);
         const isActionLoading =
           (schedule.status === 'PENDING' && (schedule.collectorId ? isConfirming : isAccepting)) ||
@@ -593,6 +810,15 @@ function ScheduleListView({
           ? [point.address, point.neighborhood, `${point.city}/${point.state}`].filter(Boolean).join(', ')
           : [schedule.collectionPointAddress, schedule.collectionPointNeighborhood, `${schedule.collectionPointCity || ''}/${schedule.collectionPointState || ''}`]
             .filter(Boolean).join(', ');
+
+        // Format date with day name
+        const scheduledDate = parseISO(schedule.scheduledDate);
+        const dayName = format(scheduledDate, 'EEEE', { locale: ptBR });
+        const formattedDate = format(scheduledDate, 'dd/MM/yyyy', { locale: ptBR });
+        const capitalizedDay = dayName.charAt(0).toUpperCase() + dayName.slice(1);
+
+        // Distance from point
+        const distanceKm = point?.distanceKm;
 
         return (
           <article
@@ -614,66 +840,82 @@ function ScheduleListView({
               </span>
             </div>
             <p className="mt-2 break-words text-sm text-gray-700">{address}</p>
-            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-sm text-gray-600">Horário</dt>
-                <dd className="mt-0.5 font-medium text-gray-900">
-                  {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
-                </dd>
+
+            {/* Info grid: Distance, Date/Time, Volume */}
+            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              {distanceKm != null && (
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-primary-600 shrink-0" />
+                  <div>
+                    <dt className="text-xs text-gray-500">Distância</dt>
+                    <dd className="font-medium text-gray-900">{distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km</dd>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-primary-600 shrink-0" />
+                <div>
+                  <dt className="text-xs text-gray-500">Dia e horário</dt>
+                  <dd className="font-medium text-gray-900">{capitalizedDay}, {formattedDate} - {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}</dd>
+                </div>
               </div>
-              <div>
-                <dt className="text-sm text-gray-600">Volume estimado</dt>
-                <dd className="mt-0.5 font-medium text-gray-900">
-                  {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}
-                </dd>
+              <div className="flex items-center gap-2">
+                <Package className="w-4 h-4 text-primary-600 shrink-0" />
+                <div>
+                  <dt className="text-xs text-gray-500">Volume estimado</dt>
+                  <dd className="font-medium text-gray-900">{schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}</dd>
+                </div>
               </div>
               {point?.operatingHours && (
-                <div className="col-span-2 sm:col-span-1">
-                  <dt className="text-sm text-gray-600">Funcionamento</dt>
-                  <dd className="mt-0.5 break-words font-medium text-gray-900">
-                    {formatOperatingHours(point.operatingHours)}
-                  </dd>
+                <div className="col-span-2 sm:col-span-4 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-gray-500 shrink-0" />
+                  <div>
+                    <dt className="text-xs text-gray-500">Funcionamento</dt>
+                    <dd className="break-words font-medium text-gray-900">{formatOperatingHours(point.operatingHours)}</dd>
+                  </div>
                 </div>
               )}
             </dl>
-            <div className="mt-4 flex flex-wrap gap-2">
+
+            {/* Action Buttons - Improved layout for desktop */}
+            <div className="mt-4 flex flex-wrap gap-2 sm:gap-3">
               {schedule.status === 'PENDING' && (
                 <button
                   type="button"
                   onClick={() => schedule.collectorId ? onConfirm(schedule.id) : onAccept(schedule.id)}
                   disabled={isActionLoading || !hasBaseLocation}
                   title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
-                  className="btn-primary min-h-11 flex-1 text-sm sm:flex-none"
+                  className="btn-primary min-h-11 flex-1 sm:flex-none text-sm px-4"
                 >
                   <CheckCircle className="mr-1 h-4 w-4" />
                   {schedule.collectorId ? 'Confirmar' : 'Aceitar coleta'}
                 </button>
               )}
               {['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && (
-                <button type="button" onClick={() => onStart(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-warning min-h-11 flex-1 text-sm sm:flex-none">
-                  <Truck className="mr-1 h-4 w-4" />
+                <button type="button" onClick={() => onStart(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-warning min-h-11 flex-1 sm:flex-none text-sm px-4">
+                  <Truck className="mr-1 h-4 w-6" />
                   Iniciar
                 </button>
               )}
               {schedule.status === 'EN_ROUTE' && (
-                <button type="button" onClick={() => onArrive(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-primary min-h-11 flex-1 text-sm sm:flex-none">
+                <button type="button" onClick={() => onArrive(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-primary min-h-11 flex-1 sm:flex-none text-sm px-4">
                   <MapPin className="mr-1 h-4 w-4" />
                   Cheguei
                 </button>
               )}
               {schedule.status === 'IN_PROGRESS' && (
-                <button type="button" onClick={() => onComplete(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-success min-h-11 flex-1 text-sm sm:flex-none">
+                <button type="button" onClick={() => onComplete(schedule.id)} disabled={isActionLoading || !hasBaseLocation} title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined} className="btn-success min-h-11 flex-1 sm:flex-none text-sm px-4 font-medium">
                   <CheckCircle className="mr-1 h-4 w-4" />
                   Concluir
                 </button>
               )}
               {['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && (
-                <button type="button" onClick={() => onCancel(schedule.id)} disabled={isActionLoading} className="btn-danger min-h-11 flex-1 text-sm sm:flex-none">
+                <button type="button" onClick={() => onCancel(schedule.id)} disabled={isActionLoading} className="btn-danger min-h-11 flex-1 sm:flex-none text-sm px-4 font-medium">
                   <XCircle className="mr-1 h-4 w-4" />
                   Cancelar
                 </button>
               )}
-              <a href={getDirectionsUrl(point, schedule)} target="_blank" rel="noreferrer" className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
+              <a href={getDirectionsUrl(point, schedule)} target="_blank" rel="noreferrer" className="btn-outline min-h-11 flex-1 sm:flex-none text-sm px-4 font-medium">
                 <Navigation className="mr-1 h-4 w-4" />
                 Rota
               </a>
@@ -681,6 +923,55 @@ function ScheduleListView({
           </article>
         );
       })}
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 p-3 border-t border-gray-200 bg-gray-50 rounded-b-lg">
+          <div className="text-sm text-gray-600">
+            Mostrando {Math.min(startIndex + ITEMS_PER_PAGE, schedules.length)} de {schedules.length} coletas
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+              className="btn-outline text-sm px-3 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Página anterior"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              Anterior
+            </button>
+            <div className="flex items-center gap-1">
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  className={`w-8 h-8 rounded-lg text-sm font-medium transition-colors ${
+                    page === currentPage
+                      ? 'bg-primary-600 text-white'
+                      : 'text-gray-600 hover:bg-gray-200'
+                  }`}
+                  aria-label={`Página ${page}`}
+                  aria-current={page === currentPage ? 'page' : undefined}
+                >
+                  {page}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              disabled={currentPage === totalPages}
+              className="btn-outline text-sm px-3 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Próxima página"
+            >
+              Próxima
+              <ChevronRight className="w-4 h-4 ml-1" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

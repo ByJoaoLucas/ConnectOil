@@ -1,13 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { recordsApi, collectionPointsApi } from '@/lib/api';
 import { CollectionRecord, CollectionPoint } from '@/types';
 import toast from 'react-hot-toast';
 import {
-  Plus,
   Search,
   Filter,
   Package,
@@ -15,13 +14,23 @@ import {
   Clock,
   Truck,
   MapPin,
-  AlertCircle,
   XCircle,
   Edit,
   MoreVertical,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Eye,
+  CheckCircle,
+  RotateCcw,
+  Navigation,
+  ShieldCheck,
+  AlertCircle,
+  Package as PackageIcon,
+  Calendar as CalendarIcon,
+  AlertCircle as AlertCircleIcon,
+  ShieldCheck as ShieldCheckIcon,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -124,6 +133,46 @@ export default function RecordsPage() {
   const records = recordsData?.data || [];
   const points = pointsData?.data || [];
 
+  // Status types for records
+  type RecordStatus = 'ALL' | 'AWAITING_CONFIRMATION' | 'CONFIRMED';
+
+  const [statusFilter, setStatusFilter] = useState<RecordStatus>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 6;
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, pointFilter, dateFilter, statusFilter]);
+
+  // Helper to determine record status based on record fields
+  // Records don't have direct schedule status, we infer from record fields
+  const getRecordStatus = (record: CollectionRecord): RecordStatus => {
+    // Confirmed: verified by manager, confirmed by establishment, or schedule completed
+    if (record.verifiedByManager || record.establishmentConfirmed || record.scheduleCompleted) {
+      return 'CONFIRMED';
+    }
+    // Awaiting confirmation: has confirmationCode but not yet confirmed/verified
+    if (record.confirmationCode && !record.establishmentConfirmed && !record.scheduleCompleted && !record.verifiedByManager) {
+      return 'AWAITING_CONFIRMATION';
+    }
+    return 'ALL'; // No confirmation code yet (or not yet collected)
+  };
+
+  // Calculate counts for each status
+  const statusCounts = {
+    ALL: records.length,
+    AWAITING_CONFIRMATION: records.filter((r: CollectionRecord) => getRecordStatus(r) === 'AWAITING_CONFIRMATION').length,
+    CONFIRMED: records.filter((r: CollectionRecord) => getRecordStatus(r) === 'CONFIRMED').length,
+  };
+
+  // Status options with explicit colors for active/inactive states
+  const statusOptions = [
+    { value: 'ALL' as RecordStatus, label: 'Todos', Icon: PackageIcon, textColor: 'text-gray-600', bgColor: 'bg-gray-600', badgeBgColor: 'bg-gray-200', badgeTextColor: 'text-gray-600' },
+    { value: 'AWAITING_CONFIRMATION' as RecordStatus, label: 'Aguardando confirmação', Icon: AlertCircleIcon, textColor: 'text-yellow-600', bgColor: 'bg-yellow-600', badgeBgColor: 'bg-yellow-200', badgeTextColor: 'text-yellow-600' },
+    { value: 'CONFIRMED' as RecordStatus, label: 'Confirmadas', Icon: ShieldCheckIcon, textColor: 'text-green-600', bgColor: 'bg-green-600', badgeBgColor: 'bg-green-200', badgeTextColor: 'text-green-600' },
+  ];
+
   const filteredRecords = records.filter((record: CollectionRecord) => {
     const matchesSearch =
       record.collectionPointName?.toLowerCase().includes(search.toLowerCase()) ||
@@ -131,8 +180,185 @@ export default function RecordsPage() {
       record.notes?.toLowerCase().includes(search.toLowerCase());
     const matchesPoint = !pointFilter || record.collectionPointId === pointFilter;
     const matchesDate = !dateFilter || record.collectionDate <= dateFilter + 'T23:59:59';
-    return matchesSearch && matchesPoint && matchesDate;
+    const matchesStatus = statusFilter === 'ALL' || getRecordStatus(record) === statusFilter;
+    return matchesSearch && matchesPoint && matchesDate && matchesStatus;
   });
+
+  // Sort records by collectionDate descending (most recent first)
+  const sortedRecords = [...filteredRecords].sort((a, b) => {
+    const dateA = new Date(a.collectionDate).getTime();
+    const dateB = new Date(b.collectionDate).getTime();
+    return dateB - dateA;
+  });
+
+  // Pagination
+  const totalPages = Math.ceil(sortedRecords.length / ITEMS_PER_PAGE);
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const paginatedRecords = sortedRecords.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+
+  // Render content based on state
+  const renderContent = () => {
+    if (recordsLoading) {
+      return (
+        <div className="flex items-center justify-center h-64">
+          <div className="spinner w-8 h-8"></div>
+        </div>
+      );
+    }
+    if (sortedRecords.length === 0) {
+      return (
+        <div className="py-8 text-center text-gray-600">
+          <Package className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
+          <p className="text-lg font-medium">Nenhum registro encontrado</p>
+          <p className="mt-1 text-base">Tente ajustar os filtros ou cadastre um novo registro</p>
+        </div>
+      );
+    }
+    if (paginatedRecords.length === 0) {
+      // Page out of bounds - go to first page
+      return (
+        <div className="py-8 text-center text-gray-600">
+          <Package className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
+          <p className="text-lg font-medium">Nenhum registro nesta página</p>
+          <p className="mt-1 text-base">A página solicitada não existe.</p>
+          <button
+            type="button"
+            onClick={() => setCurrentPage(1)}
+            className="btn-primary mt-4"
+          >
+            Ir para a primeira página
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-4">
+        <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+          {paginatedRecords.map((record: CollectionRecord) => {
+          const isVerified = record.verifiedByManager;
+          const isConfirmed = record.establishmentConfirmed || record.scheduleCompleted;
+          const isPendingConfirmation = record.confirmationCode && !isConfirmed && !isVerified;
+          const badgeColor = isVerified ? 'badge-success' : isConfirmed ? 'badge-success' : isPendingConfirmation ? 'badge-info' : 'badge-warning';
+          const badgeLabel = isVerified ? 'Verificado' : isConfirmed ? 'Confirmada' : isPendingConfirmation ? 'Aguardando Confirmação' : 'Pendente';
+          const verificationLabel = isVerified ? 'Sim (Gerente)' : isConfirmed ? 'Sim (Estabelecimento)' : isPendingConfirmation ? 'Pendente (Estabelecimento)' : 'Não';
+
+          return (
+            <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+              <h2 className="min-w-0 break-words text-lg font-semibold text-gray-900">
+                {record.collectionPointName}
+              </h2>
+              <span className={badgeColor}>{badgeLabel}</span>
+            </div>
+            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
+              <div>
+                <dt className="text-gray-600">Coletor</dt>
+                <dd className="break-words font-medium text-gray-900">{record.collectorName || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-600">Data e hora</dt>
+                <dd className="break-words font-medium text-gray-900">
+                  {format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-600">Volume</dt>
+                <dd className="font-medium text-gray-900">{record.volumeCollectedLiters.toLocaleString('pt-BR')} L</dd>
+              </div>
+              <div>
+                <dt className="text-gray-600">Tipo de óleo</dt>
+                <dd className="break-words font-medium capitalize text-gray-900">{record.oilType || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-600">Qualidade</dt>
+                <dd>
+                  {record.qualityRating ? (
+                    <span className="font-medium text-gray-900" aria-label={`Qualidade ${record.qualityRating} de 5`}>
+                      <span className="text-yellow-500" aria-hidden="true">{'★'.repeat(record.qualityRating)}</span>
+                      <span className="text-gray-300" aria-hidden="true">{'★'.repeat(5 - record.qualityRating)}</span>
+                      <span className="ml-1">{record.qualityRating}/5</span>
+                    </span>
+                  ) : (
+                    <span className="text-gray-700">Não avaliada</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-600">Verificação</dt>
+                <dd className="font-medium text-gray-900">{verificationLabel}</dd>
+              </div>
+            </dl>
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+              <Link
+                href={record.scheduleId ? `/schedules/${record.scheduleId}` : `/records/${record.id}`}
+                className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+              >
+                <Eye className="mr-2 h-4 w-4" aria-hidden="true" />
+                Detalhes
+              </Link>
+              {!record.establishmentConfirmed && !record.scheduleCompleted && !record.confirmationCode && (
+                <button type="button" onClick={() => handleEdit(record)} className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
+                  <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Editar
+                </button>
+              )}
+            </div>
+          </article>
+          );
+        })}
+      </div>
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t border-gray-200 bg-gray-50 rounded-lg">
+          <div className="text-sm text-gray-600">
+            Mostrando {Math.min(startIndex + ITEMS_PER_PAGE, sortedRecords.length)} de {sortedRecords.length} coletas
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+              className="btn-outline text-sm px-3 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Página anterior"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              Anterior
+            </button>
+            <div className="flex items-center gap-1">
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  className={`w-8 h-8 rounded-lg text-sm font-medium transition-colors ${
+                    page === currentPage
+                      ? 'bg-primary-600 text-white'
+                      : 'text-gray-600 hover:bg-gray-200'
+                  }`}
+                  aria-label={`Página ${page}`}
+                  aria-current={page === currentPage ? 'page' : undefined}
+                >
+                  {page}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              disabled={currentPage === totalPages}
+              className="btn-outline text-sm px-3 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Próxima página"
+            >
+              Próxima
+              <ChevronRight className="w-4 h-4 ml-1" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+    );
+  };
 
   // Admin stats calculations (using all records, not filtered)
   const totalRecords = records.length;
@@ -224,12 +450,6 @@ export default function RecordsPage() {
           <h1 className="page-title">Registros de Coleta</h1>
           <p className="page-subtitle">Gerencie os registros de coleta de óleo</p>
         </div>
-        {!isAdmin && (
-          <button onClick={openCreateModal} className="btn-primary">
-            <Plus className="w-4 h-4 mr-2" />
-            Novo Registro
-          </button>
-        )}
       </div>
 
       {/* Admin Stats Cards */}
@@ -319,95 +539,41 @@ export default function RecordsPage() {
           </div>
         </div>
       </div>
+      {/* Status Filter Pills */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium text-gray-600 shrink-0">Status:</span>
+        <div className="flex flex-wrap gap-2">
+          {statusOptions.map((option) => {
+            const count = statusCounts[option.value];
+            const isActive = statusFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setStatusFilter(option.value)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
+                  isActive
+                    ? `${option.bgColor} text-white`
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                <span className={option.textColor}><option.Icon className="w-4 h-4" /></span>
+                <span>{option.label}</span>
+                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                  isActive ? 'bg-white/30' : `${option.badgeBgColor} ${option.badgeTextColor}`
+                }`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
 
       <div className="card">
         <div className="card-body min-w-0 p-4">
-          {recordsLoading ? (
-            <div className="flex items-center justify-center h-64">
-              <div className="spinner w-8 h-8"></div>
-            </div>
-          ) : filteredRecords.length === 0 ? (
-            <div className="py-8 text-center text-gray-600">
-              <Package className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
-              <p className="text-lg font-medium">Nenhum registro encontrado</p>
-              <p className="mt-1 text-base">Tente ajustar os filtros ou cadastre um novo registro</p>
-            </div>
-          ) : (
-            <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-              {filteredRecords.map((record: CollectionRecord) => {
-                const isVerified = record.verifiedByManager;
-                const isConfirmed = record.establishmentConfirmed || record.scheduleCompleted;
-                const isPendingConfirmation = record.confirmationCode && !isConfirmed && !isVerified;
-                const badgeColor = isVerified ? 'badge-success' : isConfirmed ? 'badge-success' : isPendingConfirmation ? 'badge-info' : 'badge-warning';
-                const badgeLabel = isVerified ? 'Verificado' : isConfirmed ? 'Confirmada' : isPendingConfirmation ? 'Aguardando Confirmação' : 'Pendente';
-                const verificationLabel = isVerified ? 'Sim (Gerente)' : isConfirmed ? 'Sim (Estabelecimento)' : isPendingConfirmation ? 'Pendente (Estabelecimento)' : 'Não';
-
-                return (
-                  <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
-                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                    <h2 className="min-w-0 break-words text-lg font-semibold text-gray-900">
-                      {record.collectionPointName}
-                    </h2>
-                    <span className={badgeColor}>{badgeLabel}</span>
-                  </div>
-                  <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
-                    <div>
-                      <dt className="text-gray-600">Coletor</dt>
-                      <dd className="break-words font-medium text-gray-900">{record.collectorName || 'Não informado'}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-gray-600">Data e hora</dt>
-                      <dd className="break-words font-medium text-gray-900">
-                        {format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-gray-600">Volume</dt>
-                      <dd className="font-medium text-gray-900">{record.volumeCollectedLiters.toLocaleString('pt-BR')} L</dd>
-                    </div>
-                    <div>
-                      <dt className="text-gray-600">Tipo de óleo</dt>
-                      <dd className="break-words font-medium capitalize text-gray-900">{record.oilType || 'Não informado'}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-gray-600">Qualidade</dt>
-                      <dd>
-                        {record.qualityRating ? (
-                          <span className="font-medium text-gray-900" aria-label={`Qualidade ${record.qualityRating} de 5`}>
-                            <span className="text-yellow-500" aria-hidden="true">{'★'.repeat(record.qualityRating)}</span>
-                            <span className="text-gray-300" aria-hidden="true">{'★'.repeat(5 - record.qualityRating)}</span>
-                            <span className="ml-1">{record.qualityRating}/5</span>
-                          </span>
-                        ) : (
-                          <span className="text-gray-700">Não avaliada</span>
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-gray-600">Verificação</dt>
-                      <dd className="font-medium text-gray-900">{verificationLabel}</dd>
-                    </div>
-                  </dl>
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
-                    <Link
-                      href={record.scheduleId ? `/schedules/${record.scheduleId}` : `/records/${record.id}`}
-                      className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
-                    >
-                      <Eye className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Detalhes
-                    </Link>
-                    {!record.establishmentConfirmed && !record.scheduleCompleted && !record.confirmationCode && (
-                      <button type="button" onClick={() => handleEdit(record)} className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
-                        <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Editar
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-            </div>
-          )}
+          {renderContent()}
         </div>
       </div>
 

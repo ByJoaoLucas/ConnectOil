@@ -30,7 +30,7 @@ const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Painel do Coletor', href: '/collector', icon: Truck, roles: ['COLLECTOR'] },
   { name: 'Pontos de Coleta', href: '/collection-points', icon: MapPin, roles: ['ADMIN', 'CLIENT', 'ESTABLISHMENT'] },
-  { name: 'Agendamentos', href: '/schedules', icon: Calendar, roles: ['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'] },
+  { name: 'Agendamentos', href: '/schedules', icon: Calendar, roles: ['ADMIN', 'ESTABLISHMENT'] },
   { name: 'Registros', href: '/records', icon: Package, roles: ['ADMIN', 'COLLECTOR'] },
   { name: 'Confirmar coletas', href: '/records/confirmations', icon: Check, roles: ['ESTABLISHMENT'] },
   { name: 'Meu Perfil', href: '/profile', icon: User, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
