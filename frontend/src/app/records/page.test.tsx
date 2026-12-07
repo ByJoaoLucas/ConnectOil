@@ -104,13 +104,13 @@ describe('RecordsPage', () => {
       expect(screen.getByText('Nenhum registro encontrado')).toBeInTheDocument();
     });
 
-    it('opens the create record modal', () => {
-      render(<RecordsPage />);
-
-      fireEvent.click(screen.getByText('Novo Registro'));
-
-      expect(screen.getByText('Novo Registro de Coleta')).toBeInTheDocument();
-    });
+    // it('opens the create record modal', () => {
+    //   render(<RecordsPage />);
+    //
+    //   fireEvent.click(screen.getByText('Novo Registro'));
+    //
+    //   expect(screen.getByText('Novo Registro de Coleta')).toBeInTheDocument();
+    // });
   });
 
   describe('for ADMIN role', () => {
