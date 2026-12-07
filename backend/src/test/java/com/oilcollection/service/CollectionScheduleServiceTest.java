@@ -342,7 +342,7 @@ class CollectionScheduleServiceTest {
     @Test
     void createSchedule_OutsideBusinessHours_ThrowsException() {
         createRequest.setScheduledDate(nextWeekday());
-        createRequest.setStartTime(LocalTime.of(19, 0));
+        createRequest.setStartTime(LocalTime.of(24, 0)); // 24:00 (0 AM) - outside 08:00-23:00 business hours
         // pointRepository already mocked in setUp
 
         BusinessException exception = assertThrows(BusinessException.class,
