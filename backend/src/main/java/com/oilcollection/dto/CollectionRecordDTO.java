@@ -94,6 +94,9 @@ public class CollectionRecordDTO {
     private Boolean establishmentConfirmed = false;
     private LocalDateTime establishmentConfirmedAt;
     private UUID establishmentConfirmedById;
+
+    private String establishmentConfirmedByName;
+
     private Boolean discrepancyFlag = false;
     private String discrepancyDetails;
     private String certificateCode;
@@ -138,6 +141,10 @@ public class CollectionRecordDTO {
         dto.setConfirmationCode(record.getConfirmationCode());
         dto.setEstablishmentConfirmed(record.getEstablishmentConfirmed());
         dto.setEstablishmentConfirmedAt(record.getEstablishmentConfirmedAt());
+        if (record.getEstablishmentConfirmedBy() != null) {
+            dto.setEstablishmentConfirmedById(record.getEstablishmentConfirmedBy().getId());
+            dto.setEstablishmentConfirmedByName(record.getEstablishmentConfirmedBy().getName());
+        }
         dto.setDiscrepancyFlag(record.getDiscrepancyFlag());
         dto.setDiscrepancyDetails(record.getDiscrepancyReason());
         dto.setCertificateCode(record.getCertificateCode());

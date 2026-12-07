@@ -226,6 +226,8 @@ export const recordsApi = {
     api.get(`/records/collector/${collectorId}`, { params }),
   getByCollectorAndDateRange: (collectorId: string, start: string, end: string) =>
     api.get(`/records/collector/${collectorId}/range`, { params: { start, end } }),
+  getBySchedule: (scheduleId: string) =>
+    api.get(`/records/schedule/${scheduleId}`),
   getByDateRange: (start: string, end: string) =>
     api.get('/records/range', { params: { start, end } }),
   getPendingVerification: () =>

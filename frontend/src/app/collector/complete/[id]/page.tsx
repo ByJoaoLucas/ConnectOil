@@ -51,6 +51,14 @@ interface CompletionFormData {
   notes?: string;
 }
 
+interface CreateRecordRequest extends Omit<CompletionFormData, 'photos'> {
+  collectionPointId: string;
+  collectorId: string;
+  scheduleId: string;
+  collectionDate: string;
+  photos?: string[];
+}
+
 const completionSchema = z.object({
   volumeCollectedLiters: z.number().min(0.1, 'Volume deve ser maior que 0'),
   oilType: z.string().min(1, 'Tipo de óleo é obrigatório'),
@@ -105,7 +113,7 @@ export default function CollectionCompletePage() {
   const discrepancyThreshold = discrepancyThresholdData?.data ?? 20;
 
   const createMutation = useMutation({
-    mutationFn: (data: CompletionFormData) => recordsApi.create(data),
+    mutationFn: (data: CreateRecordRequest) => recordsApi.create(data),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: ['records'] });
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
@@ -215,7 +223,12 @@ export default function CollectionCompletePage() {
     const now = new Date();
     const localDateTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
 
-    const recordData = {
+    // Convert comma-separated photos string to array for backend
+    const photosArray = data.photos
+      ? data.photos.split(',').map(p => p.trim()).filter(p => p.length > 0)
+      : [];
+
+    const recordData: CreateRecordRequest = {
       ...data,
       collectionPointId: schedule.collectionPointId,
       collectorId: user?.id || '',
@@ -229,7 +242,7 @@ export default function CollectionCompletePage() {
       temperatureCelsius: data.temperatureCelsius,
       phLevel: data.phLevel,
       contaminationPercentage: data.contaminationPercentage,
-      photos: data.photos,
+      photos: photosArray,
       notes: data.notes,
     };
 

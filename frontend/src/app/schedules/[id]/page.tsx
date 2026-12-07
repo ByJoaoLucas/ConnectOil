@@ -86,7 +86,7 @@ export default function ScheduleDetailPage() {
 
   const { data: recordsData, isLoading: recordsLoading } = useQuery({
     queryKey: ['scheduleRecords', id],
-    queryFn: () => recordsApi.getByCollectorAndDateRange(scheduleData?.data?.collectorId || '', scheduleData?.data?.scheduledDate || '', scheduleData?.data?.scheduledDate || ''),
+    queryFn: () => recordsApi.getBySchedule(id),
     enabled: !!scheduleData?.data,
   });
 
@@ -167,17 +167,6 @@ export default function ScheduleDetailPage() {
     },
   });
 
-  const completeMutation = useMutation({
-    mutationFn: (id: string) => schedulesApi.complete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['schedule', id] });
-      queryClient.invalidateQueries({ queryKey: ['schedules'] });
-      toast.success('Agendamento concluído!');
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Erro ao concluir agendamento');
-    },
-  });
 
   const cancelMutation = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => schedulesApi.cancel(id, reason),
@@ -219,11 +208,6 @@ export default function ScheduleDetailPage() {
     }
   };
 
-  const handleComplete = () => {
-    if (confirm('Marcar como concluído?')) {
-      completeMutation.mutate(id);
-    }
-  };
 
   const handleCancel = () => {
     const reason = prompt('Motivo do cancelamento:');
@@ -499,18 +483,6 @@ export default function ScheduleDetailPage() {
                     {startMutation.isPending ? 'Iniciando...' : 'Iniciar Deslocamento (A caminho)'}
                   </button>
                 )}
-              {/* Botão Concluir Coleta: ADMIN ou COLLECTOR dono - para status IN_PROGRESS (A caminho) */}
-              {schedule.status === 'IN_PROGRESS' &&
-                (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
-                  <button
-                    onClick={handleComplete}
-                    disabled={completeMutation.isPending}
-                    className="btn-success w-full justify-center"
-                  >
-                    <CheckCircle className="w-4 h-4 mr-2" />
-                    {completeMutation.isPending ? 'Concluindo...' : 'Concluir Coleta'}
-                  </button>
-                )}
               {/* Botão Cancelar: todos podem cancelar conforme regras de negócio */}
               {['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(schedule.status) && (
                 <button
@@ -543,8 +515,6 @@ export default function ScheduleDetailPage() {
             <div className="card-body space-y-4">
               <StatItem label="Volume Estimado" value={schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'} icon={<Package className="w-5 h-5" />} color="text-blue-600" />
               <StatItem label="Volume Coletado" value={`${records.reduce((sum: number, r: CollectionRecord) => sum + r.volumeCollectedLiters, 0).toLocaleString('pt-BR')} L`} icon={<Truck className="w-5 h-5" />} color="text-green-600" />
-              <StatItem label="Total de Coletas" value={records.length} icon={<Calendar className="w-5 h-5" />} color="text-purple-600" />
-              <StatItem label="Qualidade Média" value={records.length > 0 ? (records.reduce((sum: number, r: CollectionRecord) => sum + (r.qualityRating || 0), 0) / records.filter((r: CollectionRecord) => r.qualityRating).length).toFixed(1) : '-'} icon={<CheckCircle className="w-5 h-5" />} color="text-yellow-600" />
             </div>
           </div>
         </div>

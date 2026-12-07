@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { recordsApi, collectionPointsApi, usersApi } from '@/lib/api';
-import { CollectionRecord, CollectionPoint, User } from '@/types';
+import { recordsApi, collectionPointsApi } from '@/lib/api';
+import { CollectionRecord, CollectionPoint } from '@/types';
 import toast from 'react-hot-toast';
 import {
   Plus,
@@ -16,10 +16,8 @@ import {
   Truck,
   MapPin,
   AlertCircle,
-  CheckCircle,
   XCircle,
   Edit,
-  Trash2,
   MoreVertical,
   ChevronDown,
   ChevronUp,
@@ -34,8 +32,6 @@ import { z } from 'zod';
 
 interface RecordFormData {
   collectionPointId: string;
-  collectorId: string;
-  scheduleId?: string;
   collectionDate: string;
   volumeCollectedLiters: number;
   oilType?: string;
@@ -47,14 +43,20 @@ interface RecordFormData {
   contaminationPercentage?: number;
   photos?: string;
   notes?: string;
-  gpsLatitude?: number;
-  gpsLongitude?: number;
+}
+
+interface CreateRecordRequest extends Omit<RecordFormData, 'photos'> {
+  collectorId: string;
+  photos?: string[];
+  scheduleId?: string;
+}
+
+interface UpdateRecordRequest extends Omit<RecordFormData, 'photos'> {
+  photos?: string[];
 }
 
 const recordSchema = z.object({
   collectionPointId: z.string().uuid('Selecione um ponto de coleta válido'),
-  collectorId: z.string().uuid('Selecione um coletor válido'),
-  scheduleId: z.string().uuid().optional().or(z.literal('')),
   collectionDate: z.string().min(1, 'Data da coleta é obrigatória'),
   volumeCollectedLiters: z.number().min(0.1, 'Volume deve ser maior que 0'),
   oilType: z.string().optional(),
@@ -66,8 +68,6 @@ const recordSchema = z.object({
   contaminationPercentage: z.number().min(0).max(100).optional(),
   photos: z.string().optional(),
   notes: z.string().max(1000).optional(),
-  gpsLatitude: z.number().min(-90).max(90).optional(),
-  gpsLongitude: z.number().min(-180).max(180).optional(),
 });
 
 // StatsCard component (copied from dashboard/page.tsx)
@@ -102,7 +102,6 @@ export default function RecordsPage() {
   const isAdmin = user?.role === 'ADMIN';
   const [search, setSearch] = useState('');
   const [pointFilter, setPointFilter] = useState('');
-  const [collectorFilter, setCollectorFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<CollectionRecord | null>(null);
@@ -122,14 +121,8 @@ export default function RecordsPage() {
     queryFn: () => collectionPointsApi.getAllList(),
   });
 
-  const { data: collectorsData } = useQuery({
-    queryKey: ['collectors'],
-    queryFn: () => usersApi.getCollectors(),
-  });
-
   const records = recordsData?.data || [];
   const points = pointsData?.data || [];
-  const collectors = collectorsData?.data || [];
 
   const filteredRecords = records.filter((record: CollectionRecord) => {
     const matchesSearch =
@@ -137,9 +130,8 @@ export default function RecordsPage() {
       record.collectorName?.toLowerCase().includes(search.toLowerCase()) ||
       record.notes?.toLowerCase().includes(search.toLowerCase());
     const matchesPoint = !pointFilter || record.collectionPointId === pointFilter;
-    const matchesCollector = !collectorFilter || record.collectorId === collectorFilter;
     const matchesDate = !dateFilter || record.collectionDate <= dateFilter + 'T23:59:59';
-    return matchesSearch && matchesPoint && matchesCollector && matchesDate;
+    return matchesSearch && matchesPoint && matchesDate;
   });
 
   // Admin stats calculations (using all records, not filtered)
@@ -150,7 +142,7 @@ export default function RecordsPage() {
   }).length;
 
   const createMutation = useMutation({
-    mutationFn: (data: RecordFormData) => recordsApi.create(data),
+    mutationFn: (data: CreateRecordRequest) => recordsApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['records'] });
       queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
@@ -163,7 +155,7 @@ export default function RecordsPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: RecordFormData }) =>
+    mutationFn: ({ id, data }: { id: string; data: UpdateRecordRequest }) =>
       recordsApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['records'] });
@@ -172,59 +164,52 @@ export default function RecordsPage() {
       setEditingRecord(null);
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Erro ao atualizar registro');
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => recordsApi.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['records'] });
-      toast.success('Registro excluído com sucesso!');
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Erro ao excluir registro');
-    },
-  });
-
-  const verifyMutation = useMutation({
-    mutationFn: ({ id, managerId }: { id: string; managerId: string }) =>
-      recordsApi.verify(id, managerId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['records'] });
-      toast.success('Registro verificado com sucesso!');
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Erro ao verificar registro');
+      const errorCode = error.response?.data?.errorCode;
+      const errorMessage = error.response?.data?.message;
+      if (errorCode === 'RECORD_COMPLETED') {
+        toast.error('Este registro não pode ser editado pois já foi confirmado pelo estabelecimento ou concluído.');
+      } else if (errorMessage) {
+        toast.error(errorMessage);
+      } else {
+        toast.error('Erro ao atualizar registro');
+      }
     },
   });
 
   const handleSubmit = (data: RecordFormData) => {
     const cleanData = { ...data };
-    if (!cleanData.scheduleId) delete cleanData.scheduleId;
+    // Convert comma-separated photos string to array for backend
+    const photosArray = cleanData.photos
+      ? cleanData.photos.split(',').map(p => p.trim()).filter(p => p.length > 0)
+      : [];
+    // Ensure datetime has seconds for backend LocalDateTime parsing
+    const collectionDate = cleanData.collectionDate.length === 16
+      ? cleanData.collectionDate + ':00'
+      : cleanData.collectionDate;
+
     if (editingRecord) {
-      updateMutation.mutate({ id: editingRecord.id, data: cleanData });
+      // For updates, don't include collectorId (not needed, backend uses existing record)
+      const requestData: UpdateRecordRequest = {
+        ...cleanData,
+        photos: photosArray,
+        collectionDate,
+      };
+      updateMutation.mutate({ id: editingRecord.id, data: requestData });
     } else {
-      createMutation.mutate(cleanData);
+      // For creates, include collectorId from logged-in user
+      const requestData: CreateRecordRequest = {
+        ...cleanData,
+        photos: photosArray,
+        collectorId: user?.id || '',
+        collectionDate,
+      };
+      createMutation.mutate(requestData);
     }
   };
 
   const handleEdit = (record: CollectionRecord) => {
     setEditingRecord(record);
     setIsModalOpen(true);
-  };
-
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este registro?')) {
-      deleteMutation.mutate(id);
-    }
-  };
-
-  const handleVerify = (record: CollectionRecord) => {
-    const { user } = JSON.parse(localStorage.getItem('user') || '{}');
-    if (user?.id) {
-      verifyMutation.mutate({ id: record.id, managerId: user.id });
-    }
   };
 
   const openCreateModal = () => {
@@ -322,21 +307,6 @@ export default function RecordsPage() {
               </select>
             </div>
             <div className="relative">
-              <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <select
-                value={collectorFilter}
-                onChange={(e) => setCollectorFilter(e.target.value)}
-                className="input pl-10 pr-10 appearance-none"
-              >
-                <option value="">Todos os coletores</option>
-                {collectors.map((collector: User) => (
-                  <option key={collector.id} value={collector.id}>
-                    {collector.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="relative">
               <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
                 type="date"
@@ -364,15 +334,21 @@ export default function RecordsPage() {
             </div>
           ) : (
             <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-              {filteredRecords.map((record: CollectionRecord) => (
-                <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+              {filteredRecords.map((record: CollectionRecord) => {
+                const isVerified = record.verifiedByManager;
+                const isConfirmed = record.establishmentConfirmed || record.scheduleCompleted;
+                const isPendingConfirmation = record.confirmationCode && !isConfirmed && !isVerified;
+                const badgeColor = isVerified ? 'badge-success' : isConfirmed ? 'badge-success' : isPendingConfirmation ? 'badge-info' : 'badge-warning';
+                const badgeLabel = isVerified ? 'Verificado' : isConfirmed ? 'Confirmada' : isPendingConfirmation ? 'Aguardando Confirmação' : 'Pendente';
+                const verificationLabel = isVerified ? 'Sim (Gerente)' : isConfirmed ? 'Sim (Estabelecimento)' : isPendingConfirmation ? 'Pendente (Estabelecimento)' : 'Não';
+
+                return (
+                  <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
                   <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                     <h2 className="min-w-0 break-words text-lg font-semibold text-gray-900">
                       {record.collectionPointName}
                     </h2>
-                    <span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                      {record.verifiedByManager ? 'Verificado' : 'Pendente'}
-                    </span>
+                    <span className={badgeColor}>{badgeLabel}</span>
                   </div>
                   <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
                     <div>
@@ -409,35 +385,27 @@ export default function RecordsPage() {
                     </div>
                     <div>
                       <dt className="text-gray-600">Verificação</dt>
-                      <dd className="font-medium text-gray-900">{record.verifiedByManager ? 'Sim' : 'Não'}</dd>
+                      <dd className="font-medium text-gray-900">{verificationLabel}</dd>
                     </div>
                   </dl>
                   <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
-                    <Link href={`/records/${record.id}`} className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
+                    <Link
+                      href={record.scheduleId ? `/schedules/${record.scheduleId}` : `/records/${record.id}`}
+                      className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                    >
                       <Eye className="mr-2 h-4 w-4" aria-hidden="true" />
                       Detalhes
                     </Link>
-                    {!record.establishmentConfirmed && !record.scheduleCompleted && (
+                    {!record.establishmentConfirmed && !record.scheduleCompleted && !record.confirmationCode && (
                       <button type="button" onClick={() => handleEdit(record)} className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
                         <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
                         Editar
                       </button>
                     )}
-                    {!record.verifiedByManager && (
-                      <button type="button" onClick={() => handleVerify(record)} className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none">
-                        <CheckCircle className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Verificar
-                      </button>
-                    )}
-                    {!record.establishmentConfirmed && !record.scheduleCompleted && (
-                      <button type="button" onClick={() => handleDelete(record.id)} className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none">
-                        <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Excluir
-                      </button>
-                    )}
                   </div>
                 </article>
-              ))}
+              );
+            })}
             </div>
           )}
         </div>
@@ -460,7 +428,6 @@ export default function RecordsPage() {
             <RecordForm
               initialData={editingRecord}
               points={points}
-              collectors={collectors}
               onSubmit={handleSubmit}
               onClose={() => {
                 setIsModalOpen(false);
@@ -478,24 +445,39 @@ export default function RecordsPage() {
 function RecordForm({
   initialData,
   points,
-  collectors,
   onSubmit,
   onClose,
   isLoading,
 }: {
   initialData: CollectionRecord | null;
   points: CollectionPoint[];
-  collectors: User[];
   onSubmit: (data: RecordFormData) => void;
   onClose: () => void;
   isLoading: boolean;
 }) {
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm<RecordFormData>({
-    resolver: zodResolver(recordSchema),
-    defaultValues: {
+  const activePoints = points.filter(p => p.status === 'ACTIVE');
+  const selectedPoint = initialData ? activePoints.find(p => p.id === initialData.collectionPointId) : null;
+
+  // Compute default values based on initialData
+  const getDefaultValues = (): RecordFormData => {
+    if (initialData) {
+      return {
+        collectionPointId: initialData.collectionPointId,
+        collectionDate: initialData.collectionDate.slice(0, 16),
+        volumeCollectedLiters: initialData.volumeCollectedLiters,
+        oilType: initialData.oilType || '',
+        containerCount: initialData.containerCount,
+        containerType: initialData.containerType || '',
+        qualityRating: initialData.qualityRating,
+        temperatureCelsius: initialData.temperatureCelsius,
+        phLevel: initialData.phLevel,
+        contaminationPercentage: initialData.contaminationPercentage,
+        photos: Array.isArray(initialData.photos) ? initialData.photos.join(', ') : (initialData.photos || ''),
+        notes: initialData.notes || '',
+      };
+    }
+    return {
       collectionPointId: '',
-      collectorId: '',
-      scheduleId: '',
       collectionDate: new Date().toISOString().slice(0, 16),
       volumeCollectedLiters: 0,
       oilType: '',
@@ -507,67 +489,40 @@ function RecordForm({
       contaminationPercentage: undefined,
       photos: '',
       notes: '',
-      gpsLatitude: undefined,
-      gpsLongitude: undefined,
-    },
+    };
+  };
+
+  const { register, handleSubmit, formState: { errors } } = useForm<RecordFormData>({
+    resolver: zodResolver(recordSchema),
+    defaultValues: getDefaultValues(),
   });
-
-  if (initialData) {
-    setValue('collectionPointId', initialData.collectionPointId);
-    setValue('collectorId', initialData.collectorId);
-    setValue('scheduleId', initialData.scheduleId || '');
-    setValue('collectionDate', initialData.collectionDate.slice(0, 16));
-    setValue('volumeCollectedLiters', initialData.volumeCollectedLiters);
-    setValue('oilType', initialData.oilType || '');
-    setValue('containerCount', initialData.containerCount);
-    setValue('containerType', initialData.containerType || '');
-    setValue('qualityRating', initialData.qualityRating);
-    setValue('temperatureCelsius', initialData.temperatureCelsius);
-    setValue('phLevel', initialData.phLevel);
-    setValue('contaminationPercentage', initialData.contaminationPercentage);
-    setValue('photos', initialData.photos || '');
-    setValue('notes', initialData.notes || '');
-    setValue('gpsLatitude', initialData.gpsLatitude);
-    setValue('gpsLongitude', initialData.gpsLongitude);
-  }
-
-  const activePoints = points.filter(p => p.status === 'ACTIVE');
-  const activeCollectors = collectors.filter(c => c.isActive);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="modal-body space-y-4 p-6 max-h-[80vh] overflow-y-auto">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label className="label">Ponto de Coleta *</label>
-          <select {...register('collectionPointId')} className={`input ${errors.collectionPointId ? 'input-error' : ''}`}>
-            <option value="">Selecione um ponto</option>
-            {activePoints.map((point) => (
-              <option key={point.id} value={point.id}>
-                {point.name} - {point.city}/{point.state}
-              </option>
-            ))}
-          </select>
-          {errors.collectionPointId && <p className="error-message">{errors.collectionPointId.message}</p>}
-        </div>
-
-        <div>
-          <label className="label">Coletor *</label>
-          <select {...register('collectorId')} className={`input ${errors.collectorId ? 'input-error' : ''}`}>
-            <option value="">Selecione um coletor</option>
-            {activeCollectors.map((collector) => (
-              <option key={collector.id} value={collector.id}>
-                {collector.name} ({collector.email})
-              </option>
-            ))}
-          </select>
-          {errors.collectorId && <p className="error-message">{errors.collectorId.message}</p>}
-        </div>
-
-        <div>
-          <label className="label">Agendamento (opcional)</label>
-          <select {...register('scheduleId')} className="input">
-            <option value="">Nenhum</option>
-          </select>
+          {initialData ? (
+            <>
+              <div className="input bg-gray-50 cursor-not-allowed">
+                {selectedPoint ? `${selectedPoint.name} - ${selectedPoint.city}/${selectedPoint.state}` : 'Ponto não encontrado'}
+              </div>
+              <p className="text-xs text-gray-500 mt-1">O ponto de coleta não pode ser alterado após a criação.</p>
+              <input type="hidden" {...register('collectionPointId')} />
+            </>
+          ) : (
+            <>
+              <select {...register('collectionPointId')} className={`input ${errors.collectionPointId ? 'input-error' : ''}`}>
+                <option value="">Selecione um ponto</option>
+                {activePoints.map((point) => (
+                  <option key={point.id} value={point.id}>
+                    {point.name} - {point.city}/{point.state}
+                  </option>
+                ))}
+              </select>
+              {errors.collectionPointId && <p className="error-message">{errors.collectionPointId.message}</p>}
+            </>
+          )}
         </div>
 
         <div>
@@ -676,26 +631,6 @@ function RecordForm({
         <div className="md:col-span-2">
           <label className="label">Observações</label>
           <textarea {...register('notes')} className="input" rows={3} placeholder="Observações adicionais..." />
-        </div>
-
-        <div className="md:col-span-2">
-          <label className="label">Coordenadas GPS (opcional)</label>
-          <div className="grid grid-cols-2 gap-4">
-            <input
-              type="number"
-              step="any"
-              {...register('gpsLatitude', { valueAsNumber: true })}
-              className="input"
-              placeholder="Latitude"
-            />
-            <input
-              type="number"
-              step="any"
-              {...register('gpsLongitude', { valueAsNumber: true })}
-              className="input"
-              placeholder="Longitude"
-            />
-          </div>
         </div>
       </div>
 
