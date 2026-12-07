@@ -82,6 +82,14 @@ public class CollectionRecordController {
         return ResponseEntity.ok(recordService.getRecordsByCollectorAndDateRange(collectorId, start, end));
     }
 
+    @GetMapping("/schedule/{scheduleId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR')")
+    @Operation(summary = "Get records by schedule")
+    public ResponseEntity<List<CollectionRecordDTO>> getRecordsBySchedule(
+            @PathVariable UUID scheduleId) {
+        return ResponseEntity.ok(recordService.getRecordsBySchedule(scheduleId));
+    }
+
     @GetMapping("/range")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Get records by date range")

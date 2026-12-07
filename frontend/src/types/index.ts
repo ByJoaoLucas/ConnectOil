@@ -156,7 +156,8 @@ export interface CollectionRecord {
   temperatureCelsius?: number;
   phLevel?: number;
   contaminationPercentage?: number;
-  photos?: string;
+  // Backend returns JSONB array (string[]), but form sends comma-separated string
+  photos?: string | string[];
   notes?: string;
   gpsLatitude?: number;
   gpsLongitude?: number;
@@ -169,6 +170,7 @@ export interface CollectionRecord {
   establishmentConfirmed?: boolean;
   establishmentConfirmedAt?: string;
   establishmentConfirmedById?: string;
+  establishmentConfirmedByName?: string;
   discrepancyFlag?: boolean;
   discrepancyDetails?: string;
   certificateCode?: string;

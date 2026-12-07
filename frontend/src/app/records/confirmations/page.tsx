@@ -21,8 +21,10 @@ export default function CollectionConfirmationsPage() {
   const confirmMutation = useMutation({
     mutationFn: ({ id, code }: { id: string; code: string }) =>
       recordsApi.confirmCollection(id, code.trim().toUpperCase()),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['establishmentPendingConfirmations'] });
+      queryClient.invalidateQueries({ queryKey: ['records'] });
+      queryClient.invalidateQueries({ queryKey: ['record', variables.id] });
       toast.success('Coleta confirmada. O agendamento foi concluído.');
     },
     onError: (requestError: any) => {

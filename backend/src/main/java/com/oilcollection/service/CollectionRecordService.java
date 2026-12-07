@@ -599,6 +599,19 @@ public class CollectionRecordService {
                 .stream().map(CollectionRecordDTO::fromEntity).toList();
     }
 
+    // Get records by schedule
+    @Transactional(readOnly = true)
+    public List<CollectionRecordDTO> getRecordsBySchedule(UUID scheduleId) {
+        log.debug("{} Buscando registros por agendamento ID: {}", LOG_PREFIX, scheduleId);
+        CollectionSchedule schedule = scheduleRepository.findById(scheduleId)
+                .orElseThrow(() -> {
+                    log.warn("{} Agendamento não encontrado: {}", LOG_PREFIX, scheduleId);
+                    return new ResourceNotFoundException("Schedule", "id", scheduleId);
+                });
+        return recordRepository.findBySchedule(schedule)
+                .stream().map(CollectionRecordDTO::fromEntity).toList();
+    }
+
     // US07 - Get total volume for establishment in period
     @Transactional(readOnly = true)
     public BigDecimal getTotalVolumeByEstablishmentAndPeriod(
@@ -680,6 +693,7 @@ public class CollectionRecordService {
     private boolean isCompleted(CollectionRecord record) {
         return Boolean.TRUE.equals(record.getEstablishmentConfirmed())
                 || (record.getSchedule() != null
-                && record.getSchedule().getStatus() == CollectionSchedule.ScheduleStatus.COMPLETED);
+                && record.getSchedule().getStatus() == CollectionSchedule.ScheduleStatus.COMPLETED)
+                || record.getConfirmationCode() != null; // Pending establishment confirmation
     }
 }
