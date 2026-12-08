@@ -2,6 +2,7 @@ package com.oilcollection.controller;
 
 import com.oilcollection.dto.CollectorDashboardStatsDTO;
 import com.oilcollection.dto.DashboardStatsDTO;
+import com.oilcollection.dto.EstablishmentDashboardStatsDTO;
 import com.oilcollection.model.User;
 import com.oilcollection.service.DashboardService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,6 +44,19 @@ public class DashboardController {
         int m = month != null ? month : LocalDate.now().getMonthValue();
         int y = year != null ? year : LocalDate.now().getYear();
         CollectorDashboardStatsDTO stats = dashboardService.getCollectorDashboardStats(currentUser, m, y);
+        return ResponseEntity.ok(stats);
+    }
+
+    @GetMapping("/establishment/stats")
+    @PreAuthorize("hasRole('ESTABLISHMENT')")
+    @Operation(summary = "Get detailed establishment dashboard statistics with month/year filters")
+    public ResponseEntity<EstablishmentDashboardStatsDTO> getEstablishmentStats(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) Integer year) {
+        int m = month != null ? month : LocalDate.now().getMonthValue();
+        int y = year != null ? year : LocalDate.now().getYear();
+        EstablishmentDashboardStatsDTO stats = dashboardService.getEstablishmentDashboardStats(currentUser, m, y);
         return ResponseEntity.ok(stats);
     }
 }

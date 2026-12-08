@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { dashboardApi, schedulesApi, recordsApi } from '@/lib/api';
-import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, CollectorDashboardStatsDTO, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
+import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, CollectorDashboardStatsDTO, EstablishmentDashboardStatsDTO, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
 import toast from 'react-hot-toast';
 import {
   MapPin,
@@ -515,37 +515,140 @@ function AdminStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
   );
 }
 
-function EstablishmentStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
+interface EstablishmentStatsGridProps {
+  stats: DashboardStatsDTO;
+  establishmentStats?: EstablishmentDashboardStatsDTO;
+  // Independent filter for "Total de Coletas por Mês"
+  monthlyCollectionsMonth: number;
+  monthlyCollectionsYear: number;
+  onMonthlyCollectionsMonthChange: (month: number) => void;
+  onMonthlyCollectionsYearChange: (year: number) => void;
+  monthlyCollectionsStats?: EstablishmentDashboardStatsDTO;
+  // Independent filter for "Volume Coletado por Mês"
+  monthlyVolumeMonth: number;
+  monthlyVolumeYear: number;
+  onMonthlyVolumeMonthChange: (month: number) => void;
+  onMonthlyVolumeYearChange: (year: number) => void;
+  monthlyVolumeStats?: EstablishmentDashboardStatsDTO;
+}
+
+function EstablishmentStatsGrid({
+  stats,
+  establishmentStats,
+  monthlyCollectionsMonth,
+  monthlyCollectionsYear,
+  onMonthlyCollectionsMonthChange,
+  onMonthlyCollectionsYearChange,
+  monthlyCollectionsStats,
+  monthlyVolumeMonth,
+  monthlyVolumeYear,
+  onMonthlyVolumeMonthChange,
+  onMonthlyVolumeYearChange,
+  monthlyVolumeStats,
+}: EstablishmentStatsGridProps) {
   return (
-    <section aria-label="Resumo do estabelecimento" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <StatsCard
-        title="Meus Pontos de Coleta"
-        value={stats.totalPoints}
-        icon={<MapPin className="w-6 h-6" />}
-        color="text-primary-600"
-        bgColor="bg-primary-100"
-      />
-      <StatsCard
-        title="Pontos de Coleta Ativos"
-        value={stats.activePoints}
-        icon={<CheckCircle className="w-6 h-6" />}
-        color="text-green-600"
-        bgColor="bg-green-100"
-      />
-      <StatsCard
-        title="Agendamentos Pendentes"
-        value={stats.pendingSchedules}
-        icon={<Clock className="w-6 h-6" />}
-        color="text-yellow-600"
-        bgColor="bg-yellow-100"
-      />
-      <StatsCard
-        title="Volume Este Mês"
-        value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
-        icon={<Package className="w-6 h-6" />}
-        color="text-purple-600"
-        bgColor="bg-purple-100"
-      />
+    <section aria-label="Resumo do estabelecimento" className="space-y-4">
+      {establishmentStats && (
+        <>
+          {/* Stats Cards - 5 cards in grid */}
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            {/* Card 1: Pontos de Coleta Ativos (merged - apenas ativos do estabelecimento) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Pontos de Coleta Ativos</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">{stats.activePoints}</p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-primary-100">
+                    <div className="text-primary-600"><MapPin className="w-6 h-6" /></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Total de Coletas (overall total - establishmentConfirmed=true) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Total de Coletas</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">{establishmentStats.totalCollections}</p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-purple-100">
+                    <div className="text-purple-600"><CheckCircle className="w-6 h-6" /></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Total de Coletas por Mês (with independent filter) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Total de Coletas por Mês</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
+                      {monthlyCollectionsStats?.monthlyCollections ?? 0}
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-purple-100">
+                    <div className="text-purple-600"><CheckCircle className="w-6 h-6" /></div>
+                  </div>
+                </div>
+                <MonthlyFilter
+                  selectedMonth={monthlyCollectionsMonth}
+                  selectedYear={monthlyCollectionsYear}
+                  onMonthChange={onMonthlyCollectionsMonthChange}
+                  onYearChange={onMonthlyCollectionsYearChange}
+                  showLabel={false}
+                />
+              </div>
+            </div>
+
+            {/* Card 4: Volume Total Coletado (overall total - establishmentConfirmed=true) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Volume Total Coletado</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
+                      {establishmentStats.totalVolume?.toLocaleString('pt-BR') ?? '0'} L
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-green-100">
+                    <div className="text-green-600"><Package className="w-6 h-6" /></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 5: Volume Coletado por Mês (renomeado de "Volume Este Mês", with independent filter) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Volume Coletado por Mês</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
+                      {monthlyVolumeStats?.monthlyVolume?.toLocaleString('pt-BR') ?? '0'} L
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-green-100">
+                    <div className="text-green-600"><Package className="w-6 h-6" /></div>
+                  </div>
+                </div>
+                <MonthlyFilter
+                  selectedMonth={monthlyVolumeMonth}
+                  selectedYear={monthlyVolumeYear}
+                  onMonthChange={onMonthlyVolumeMonthChange}
+                  onYearChange={onMonthlyVolumeYearChange}
+                  showLabel={false}
+                />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -741,6 +844,14 @@ export default function DashboardPage() {
   const [monthlyVolumeMonth, setMonthlyVolumeMonth] = useState(() => new Date().getMonth() + 1);
   const [monthlyVolumeYear, setMonthlyVolumeYear] = useState(() => new Date().getFullYear());
 
+  // Independent filter states for Establishment "Total de Coletas por Mês" card
+  const [estMonthlyCollectionsMonth, setEstMonthlyCollectionsMonth] = useState(() => new Date().getMonth() + 1);
+  const [estMonthlyCollectionsYear, setEstMonthlyCollectionsYear] = useState(() => new Date().getFullYear());
+
+  // Independent filter states for Establishment "Volume Coletado por Mês" card
+  const [estMonthlyVolumeMonth, setEstMonthlyVolumeMonth] = useState(() => new Date().getMonth() + 1);
+  const [estMonthlyVolumeYear, setEstMonthlyVolumeYear] = useState(() => new Date().getFullYear());
+
   const { data: statsData, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboardStats'],
     queryFn: () => dashboardApi.getStats(),
@@ -784,10 +895,36 @@ export default function DashboardPage() {
     enabled: user?.role === 'COLLECTOR',
   });
 
+  // Establishment dashboard stats with independent filters
+  const { data: establishmentStatsData } = useQuery({
+    queryKey: ['establishmentDashboardStats'],
+    queryFn: () => dashboardApi.getEstablishmentStats(),
+    enabled: user?.role === 'ESTABLISHMENT',
+  });
+
+  // Independent query for Establishment "Total de Coletas por Mês" card
+  const { data: estMonthlyCollectionsData } = useQuery({
+    queryKey: ['establishmentMonthlyCollections', estMonthlyCollectionsMonth, estMonthlyCollectionsYear],
+    queryFn: () => dashboardApi.getEstablishmentStats(estMonthlyCollectionsMonth, estMonthlyCollectionsYear),
+    enabled: user?.role === 'ESTABLISHMENT',
+  });
+
+  // Independent query for Establishment "Volume Coletado por Mês" card
+  const { data: estMonthlyVolumeData } = useQuery({
+    queryKey: ['establishmentMonthlyVolume', estMonthlyVolumeMonth, estMonthlyVolumeYear],
+    queryFn: () => dashboardApi.getEstablishmentStats(estMonthlyVolumeMonth, estMonthlyVolumeYear),
+    enabled: user?.role === 'ESTABLISHMENT',
+  });
+
   const stats = statsData?.data as DashboardStatsDTO | undefined;
   const collectorStats = collectorStatsData?.data as CollectorDashboardStatsDTO | undefined;
   const monthlyCollectionsStats = monthlyCollectionsData?.data as CollectorDashboardStatsDTO | undefined;
   const monthlyVolumeStats = monthlyVolumeData?.data as CollectorDashboardStatsDTO | undefined;
+
+  const establishmentStats = establishmentStatsData?.data as EstablishmentDashboardStatsDTO | undefined;
+  const estMonthlyCollectionsStats = estMonthlyCollectionsData?.data as EstablishmentDashboardStatsDTO | undefined;
+  const estMonthlyVolumeStats = estMonthlyVolumeData?.data as EstablishmentDashboardStatsDTO | undefined;
+
   const allSchedules = schedulesData?.data || [];
   const allRecords = recordsData?.data || [];
 
@@ -821,16 +958,17 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="card animate-pulse">
-              <div className="card-body">
-                <div className="h-4 bg-gray-200 rounded w-3/4 mb-2"></div>
-                <div className="h-8 bg-gray-200 rounded w-1/2"></div>
+        {/* Show 5 cards for ESTABLISHMENT, 4 for others */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {[...Array(user?.role === 'ESTABLISHMENT' ? 5 : 4)].map((_, i) => (
+              <div key={i} className="card animate-pulse">
+                <div className="card-body">
+                  <div className="h-4 bg-gray-200 rounded w-3/4 mb-2"></div>
+                  <div className="h-8 bg-gray-200 rounded w-1/2"></div>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
       </div>
     );
   }
@@ -856,7 +994,22 @@ export default function DashboardPage() {
       {stats && (
         <>
           {user?.role === 'ADMIN' && <AdminStatsGrid stats={stats} />}
-          {user?.role === 'ESTABLISHMENT' && <EstablishmentStatsGrid stats={stats} />}
+          {user?.role === 'ESTABLISHMENT' && (
+            <EstablishmentStatsGrid
+              stats={stats}
+              establishmentStats={establishmentStats}
+              monthlyCollectionsMonth={estMonthlyCollectionsMonth}
+              monthlyCollectionsYear={estMonthlyCollectionsYear}
+              onMonthlyCollectionsMonthChange={setEstMonthlyCollectionsMonth}
+              onMonthlyCollectionsYearChange={setEstMonthlyCollectionsYear}
+              monthlyCollectionsStats={estMonthlyCollectionsStats}
+              monthlyVolumeMonth={estMonthlyVolumeMonth}
+              monthlyVolumeYear={estMonthlyVolumeYear}
+              onMonthlyVolumeMonthChange={setEstMonthlyVolumeMonth}
+              onMonthlyVolumeYearChange={setEstMonthlyVolumeYear}
+              monthlyVolumeStats={estMonthlyVolumeStats}
+            />
+          )}
           {user?.role === 'COLLECTOR' && (
             <CollectorStatsGrid
               collectorStats={collectorStats}

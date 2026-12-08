@@ -129,4 +129,27 @@ public interface CollectionRecordRepository extends JpaRepository<CollectionReco
     BigDecimal getTotalVolumeByPeriod(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     long countByCollectionDateAfter(LocalDateTime start);
+
+    // US07/Establishment Dashboard - Records confirmed by establishment (establishmentConfirmed=true or schedule.status=COMPLETED)
+    @Query("SELECT r FROM CollectionRecord r WHERE r.collectionPoint.establishment = :establishment AND (r.establishmentConfirmed = true OR r.schedule.status = :completedStatus) ORDER BY r.collectionDate DESC")
+    List<CollectionRecord> findByEstablishmentAndConfirmed(@Param("establishment") User establishment, @Param("completedStatus") CollectionSchedule.ScheduleStatus completedStatus);
+
+    @Query("SELECT COUNT(r) FROM CollectionRecord r WHERE r.collectionPoint.establishment = :establishment AND (r.establishmentConfirmed = true OR r.schedule.status = :completedStatus) AND r.collectionDate BETWEEN :start AND :end")
+    long countByEstablishmentAndConfirmedAndDateRange(
+            @Param("establishment") User establishment,
+            @Param("completedStatus") CollectionSchedule.ScheduleStatus completedStatus,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end
+    );
+
+    @Query("SELECT SUM(r.volumeCollectedLiters) FROM CollectionRecord r WHERE r.collectionPoint.establishment = :establishment AND (r.establishmentConfirmed = true OR r.schedule.status = :completedStatus) AND r.collectionDate BETWEEN :start AND :end")
+    BigDecimal sumVolumeByEstablishmentAndConfirmedAndDateRange(
+            @Param("establishment") User establishment,
+            @Param("completedStatus") CollectionSchedule.ScheduleStatus completedStatus,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end
+    );
+
+    @Query("SELECT SUM(r.volumeCollectedLiters) FROM CollectionRecord r WHERE r.collectionPoint.establishment = :establishment AND (r.establishmentConfirmed = true OR r.schedule.status = :completedStatus)")
+    BigDecimal sumVolumeByEstablishmentAndConfirmed(@Param("establishment") User establishment, @Param("completedStatus") CollectionSchedule.ScheduleStatus completedStatus);
 }

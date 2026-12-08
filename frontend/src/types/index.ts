@@ -275,6 +275,14 @@ export interface CollectorDashboardStatsDTO {
   recentCompletedCollections: CollectionRecord[];
 }
 
+export interface EstablishmentDashboardStatsDTO {
+  totalCollections: number;
+  monthlyCollections: number;
+  totalVolume: number;
+  monthlyVolume: number;
+  recentCompletedCollections: CollectionRecord[];
+}
+
 export interface OilTypeVolumeDTO {
   oilType: string;
   totalVolume: number;

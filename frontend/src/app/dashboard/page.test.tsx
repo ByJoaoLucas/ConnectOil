@@ -90,7 +90,7 @@ jest.mock('next/navigation', () => ({
 const { useAuth } = require('@/contexts/AuthContext');
 
 jest.mock('@/lib/api', () => ({
-  dashboardApi: { getStats: jest.fn() },
+  dashboardApi: { getStats: jest.fn(), getEstablishmentStats: jest.fn() },
   collectionPointsApi: { getAllList: jest.fn() },
   schedulesApi: {
     getAllList: jest.fn(),
@@ -212,6 +212,87 @@ jest.mock('@tanstack/react-query', () => ({
             totalVolume: 5000,
             monthlyVolume: 2500,
             availableCollections: 2,
+            recentCompletedCollections: [],
+          },
+        },
+        isLoading: false,
+      };
+    }
+
+    // Establishment dashboard stats (overall)
+    if (queryKey[0] === 'establishmentDashboardStats') {
+      return {
+        data: {
+          data: {
+            totalCollections: 25,
+            monthlyCollections: 8,
+            totalVolume: 15000,
+            monthlyVolume: 5000,
+            recentCompletedCollections: [
+              {
+                id: 'record-1',
+                collectionPointId: 'point-1',
+                collectionPointName: 'Posto Central',
+                collectionPointAddress: 'Rua A, 100',
+                collectionPointNeighborhood: 'Centro',
+                collectionPointCity: 'São Paulo',
+                collectionPointState: 'SP',
+                collectorId: 'collector-1',
+                collectorName: 'João',
+                collectionDate: '2026-11-15T09:00:00',
+                volumeCollectedLiters: 120,
+                oilType: 'vegetal',
+                verifiedByManager: false,
+                establishmentConfirmed: true,
+              },
+              {
+                id: 'record-2',
+                collectionPointId: 'point-2',
+                collectionPointName: 'Posto Norte',
+                collectionPointAddress: 'Rua B, 200',
+                collectionPointNeighborhood: 'Santana',
+                collectionPointCity: 'São Paulo',
+                collectionPointState: 'SP',
+                collectorId: 'collector-1',
+                collectorName: 'João',
+                collectionDate: '2026-11-10T14:00:00',
+                volumeCollectedLiters: 200,
+                oilType: 'animal',
+                verifiedByManager: true,
+                establishmentConfirmed: true,
+              },
+            ],
+          },
+        },
+        isLoading: false,
+      };
+    }
+
+    // Establishment monthly collections stats - independent filter for "Total de Coletas por Mês"
+    if (queryKey[0] === 'establishmentMonthlyCollections') {
+      return {
+        data: {
+          data: {
+            totalCollections: 25,
+            monthlyCollections: 12,
+            totalVolume: 15000,
+            monthlyVolume: 6000,
+            recentCompletedCollections: [],
+          },
+        },
+        isLoading: false,
+      };
+    }
+
+    // Establishment monthly volume stats - independent filter for "Volume Coletado por Mês"
+    if (queryKey[0] === 'establishmentMonthlyVolume') {
+      return {
+        data: {
+          data: {
+            totalCollections: 25,
+            monthlyCollections: 12,
+            totalVolume: 15000,
+            monthlyVolume: 7500,
             recentCompletedCollections: [],
           },
         },
@@ -478,15 +559,29 @@ describe('DashboardPage', () => {
       useAuth.mockReturnValue({ user: mockEstablishmentUser });
     });
 
-    it('shows establishment summary cards', () => {
+    it('shows establishment summary cards (new layout)', () => {
       render(<DashboardPage />);
 
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
-      expect(screen.getByText('Meus Pontos de Coleta')).toBeInTheDocument();
+      // New merged card: Pontos de Coleta Ativos
       expect(screen.getByText('Pontos de Coleta Ativos')).toBeInTheDocument();
-      expect(screen.getByText('Agendamentos Pendentes')).toBeInTheDocument();
-      expect(screen.getByText('Volume Este Mês')).toBeInTheDocument();
-      expect(screen.queryByText('Pontos Cheios')).not.toBeInTheDocument();
+      // New cards
+      expect(screen.getByText('Total de Coletas')).toBeInTheDocument();
+      expect(screen.getByText('Total de Coletas por Mês')).toBeInTheDocument();
+      expect(screen.getByText('Volume Total Coletado')).toBeInTheDocument();
+      expect(screen.getByText('Volume Coletado por Mês')).toBeInTheDocument();
+      // Old cards should be removed
+      expect(screen.queryByText('Meus Pontos de Coleta')).not.toBeInTheDocument();
+      expect(screen.queryByText('Agendamentos Pendentes')).not.toBeInTheDocument();
+      expect(screen.queryByText('Volume Este Mês')).not.toBeInTheDocument();
+    });
+
+    it('shows independent month/year filters for monthly collections and monthly volume', () => {
+      render(<DashboardPage />);
+
+      // There should be 2 filter groups (independent filters for "Total de Coletas por Mês" and "Volume Coletado por Mês")
+      expect(screen.getAllByRole('combobox', { name: /mês/i }).length).toBe(2);
+      expect(screen.getAllByRole('combobox', { name: /ano/i }).length).toBe(2);
     });
 
     it('renders recent schedules and collection records for establishment', () => {
