@@ -321,9 +321,9 @@ export default function CollectionPointsPage() {
                   <option value="ALL">Todos os status</option>
                   <option value="ACTIVE">Ativo</option>
                   <option value="INACTIVE">Inativo</option>
-                  <option value="MAINTENANCE">Manutenção</option>
+                  {/*<option value="MAINTENANCE">Manutenção</option>*/}
                   <option value="FULL">Cheio</option>
-                  <option value="PENDING_APPROVAL">Pendente Aprovação</option>
+                  {/*<option value="PENDING_APPROVAL">Pendente Aprovação</option>*/}
                 </select>
               </div>
             </div>
@@ -405,7 +405,7 @@ export default function CollectionPointsPage() {
                         </div>
                         <div className="col-span-2">
                           <dt className="text-gray-600">Coletor</dt>
-                          <dd className="break-words font-medium text-gray-900">{point.collectorName || 'Não atribuído'}</dd>
+                          <dd className="break-words font-medium text-gray-900">{point.collectorName || '(Implementação futura)'}</dd>
                         </div>
                       </dl>
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
@@ -711,7 +711,7 @@ function CollectionPointForm({
       <form onSubmit={handleSubmit(handleFormSubmit)} className="modal-body space-y-4 p-6 max-h-[75vh] overflow-y-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2">
-            <label className="label">Nome *</label>
+            <label className="label">Nome do Ponto *</label>
             <input {...register('name')} className={`input ${errors.name ? 'input-error' : ''}`} placeholder="Nome do ponto de coleta" />
             {errors.name && <p className="error-message">{errors.name.message}</p>}
           </div>

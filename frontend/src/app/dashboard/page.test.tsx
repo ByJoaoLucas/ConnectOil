@@ -365,7 +365,7 @@ describe('DashboardPage', () => {
 
       // New cards should be present
       expect(screen.getByText('Coletas por Mês')).toBeInTheDocument();
-      expect(screen.getByText('Volume Coletado por Mês')).toBeInTheDocument();
+      expect(screen.getByText('Volume por Mês')).toBeInTheDocument();
 
       // Each new card should have its own independent month/year filter
       // There should be 2 filter groups total (no shared filter)
@@ -482,8 +482,8 @@ describe('DashboardPage', () => {
       render(<DashboardPage />);
 
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
-      expect(screen.getByText('Meus Pontos')).toBeInTheDocument();
-      expect(screen.getByText('Pontos Ativos')).toBeInTheDocument();
+      expect(screen.getByText('Meus Pontos de Coleta')).toBeInTheDocument();
+      expect(screen.getByText('Pontos de Coleta Ativos')).toBeInTheDocument();
       expect(screen.getByText('Agendamentos Pendentes')).toBeInTheDocument();
       expect(screen.getByText('Volume Este Mês')).toBeInTheDocument();
       expect(screen.queryByText('Pontos Cheios')).not.toBeInTheDocument();

@@ -1054,7 +1054,7 @@ function ScheduleForm({
             <label htmlFor="saleType" className="label">Tipo de Operação *</label>
             <select id="saleType" {...register('saleType')} className={`input ${errors.saleType ? 'input-error' : ''}`}>
               <option value="SALE">Venda</option>
-              <option value="EXCHANGE">Troca</option>
+              <option value="EXCHANGE">Troca (Não Implementado)</option>
             </select>
             {errors.saleType && <p className="error-message">{errors.saleType.message}</p>}
           </div>

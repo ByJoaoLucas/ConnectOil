@@ -519,14 +519,14 @@ function EstablishmentStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
   return (
     <section aria-label="Resumo do estabelecimento" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatsCard
-        title="Meus Pontos"
+        title="Meus Pontos de Coleta"
         value={stats.totalPoints}
         icon={<MapPin className="w-6 h-6" />}
         color="text-primary-600"
         bgColor="bg-primary-100"
       />
       <StatsCard
-        title="Pontos Ativos"
+        title="Pontos de Coleta Ativos"
         value={stats.activePoints}
         icon={<CheckCircle className="w-6 h-6" />}
         color="text-green-600"
@@ -702,7 +702,7 @@ function CollectorStatsGrid({
               <div className="card-body p-4 sm:p-6">
                 <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
                   <div>
-                    <p className="text-base font-medium text-gray-600">Volume Coletado por Mês</p>
+                    <p className="text-base font-medium text-gray-600">Volume por Mês</p>
                     <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
                       {monthlyVolumeStats?.monthlyVolume?.toLocaleString('pt-BR') ?? '0'} L
                     </p>

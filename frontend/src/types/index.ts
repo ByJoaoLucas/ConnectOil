@@ -309,7 +309,7 @@ export const SCHEDULE_STATUS_LABELS: Record<ScheduleStatus, string> = {
   IN_PROGRESS: 'Em andamento',
   COMPLETED: 'Concluída',
   CANCELLED: 'Cancelada',
-  RESCHEDULED: 'Reagendada',
+  RESCHEDULED: 'Reagendada (Não implementado)',
 };
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
