@@ -5,8 +5,10 @@ import com.oilcollection.exception.BusinessException;
 import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.CollectionPoint;
+import com.oilcollection.model.CollectionSchedule;
 import com.oilcollection.model.User;
 import com.oilcollection.repository.CollectionPointRepository;
+import com.oilcollection.repository.CollectionScheduleRepository;
 import com.oilcollection.repository.UserRepository;
 import com.oilcollection.service.AuditLogService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,8 +34,18 @@ public class CollectionPointService {
     private final AuditLogService auditLogService;
     private final CollectionProximityService proximityService;
     private final GoogleMapsGeocodingService geocodingService;
+    private final CollectionScheduleRepository scheduleRepository;
 
     private static final String LOG_PREFIX = "[CollectionPointService]";
+
+    // Pending schedule statuses that contribute to dynamic volume
+    private static final List<CollectionSchedule.ScheduleStatus> PENDING_STATUSES = List.of(
+            CollectionSchedule.ScheduleStatus.PENDING,
+            CollectionSchedule.ScheduleStatus.CONFIRMED,
+            CollectionSchedule.ScheduleStatus.ASSIGNED,
+            CollectionSchedule.ScheduleStatus.EN_ROUTE,
+            CollectionSchedule.ScheduleStatus.IN_PROGRESS
+    );
 
     @Transactional(readOnly = true)
     public Page<CollectionPointDTO> getAllPoints(Pageable pageable) {
@@ -55,7 +67,16 @@ public class CollectionPointService {
                     log.warn("{} Ponto de coleta não encontrado: {}", LOG_PREFIX, id);
                     return new ResourceNotFoundException("Collection Point", "id", id);
                 });
-        return CollectionPointDTO.fromEntity(point);
+        return toDTOWithVolumes(point);
+    }
+
+    /**
+     * Converts a CollectionPoint entity to DTO with dynamic volume calculation
+     * (completed volume + pending scheduled volumes)
+     */
+    private CollectionPointDTO toDTOWithVolumes(CollectionPoint point) {
+        Integer pendingVolume = scheduleRepository.sumPendingEstimatedVolumesByPoint(point.getId(), PENDING_STATUSES);
+        return CollectionPointDTO.fromEntityWithVolumes(point, pendingVolume);
     }
 
     @Transactional(readOnly = true)
@@ -116,7 +137,7 @@ public class CollectionPointService {
     public List<CollectionPointDTO> getNearFullPoints() {
         log.debug("{} Buscando pontos quase cheios", LOG_PREFIX);
         return pointRepository.findFullOrNearFullPoints(CollectionPoint.PointStatus.ACTIVE)
-                .stream().map(CollectionPointDTO::fromEntity).toList();
+                .stream().map(this::toDTOWithVolumes).toList();
     }
 
     @Transactional(readOnly = true)
@@ -124,21 +145,21 @@ public class CollectionPointService {
             BigDecimal minLat, BigDecimal maxLat, BigDecimal minLon, BigDecimal maxLon) {
         log.debug("{} Buscando pontos por localização: lat({},{}) lon({},{})", LOG_PREFIX, minLat, maxLat, minLon, maxLon);
         return pointRepository.findByBoundingBox(minLat, maxLat, minLon, maxLon)
-                .stream().map(CollectionPointDTO::fromEntity).toList();
+                .stream().map(this::toDTOWithVolumes).toList();
     }
 
     @Transactional(readOnly = true)
     public List<CollectionPointDTO> getPointsByCityAndState(String city, String state) {
         log.debug("{} Buscando pontos por cidade/estado: {}/{}", LOG_PREFIX, city, state);
         return pointRepository.findByCityAndStateAndStatus(city, state, CollectionPoint.PointStatus.ACTIVE)
-                .stream().map(CollectionPointDTO::fromEntity).toList();
+                .stream().map(this::toDTOWithVolumes).toList();
     }
 
     @Transactional(readOnly = true)
     public List<CollectionPointDTO> getUnassignedPoints() {
         log.debug("{} Buscando pontos não atribuídos", LOG_PREFIX);
         return pointRepository.findUnassignedPoints(CollectionPoint.PointStatus.PENDING_APPROVAL)
-                .stream().map(CollectionPointDTO::fromEntity).toList();
+                .stream().map(this::toDTOWithVolumes).toList();
     }
 
     // US02 - Get points for establishment (only their own)
@@ -154,7 +175,7 @@ public class CollectionPointService {
             log.warn("{} Usuário não é estabelecimento: {} (role: {})", LOG_PREFIX, establishmentId, establishment.getRole());
             throw new BusinessException("Usuário deve ter papel de ESTABELECIMENTO", "INVALID_ESTABLISHMENT_ROLE");
         }
-        return pointRepository.findByEstablishment(establishment, pageable).map(CollectionPointDTO::fromEntity);
+        return pointRepository.findByEstablishment(establishment, pageable).map(this::toDTOWithVolumes);
     }
 
     @Transactional(readOnly = true)
@@ -170,7 +191,7 @@ public class CollectionPointService {
             throw new BusinessException("Usuário deve ter papel de ESTABELECIMENTO", "INVALID_ESTABLISHMENT_ROLE");
         }
         return pointRepository.findByEstablishment(establishment)
-                .stream().map(CollectionPointDTO::fromEntity).toList();
+                .stream().map(this::toDTOWithVolumes).toList();
     }
 
     @Transactional
@@ -194,7 +215,7 @@ public class CollectionPointService {
                 toJson(savedPoint), ipAddress, userAgent);
 
         log.info("{} Ponto de coleta criado: ID={}, Nome={}, por={}", LOG_PREFIX, savedPoint.getId(), savedPoint.getName(), createdBy.getEmail());
-        return CollectionPointDTO.fromEntity(savedPoint);
+        return toDTOWithVolumes(savedPoint);
     }
 
     @Transactional
@@ -247,7 +268,7 @@ public class CollectionPointService {
                 oldValues, toJson(updatedPoint), ipAddress, userAgent);
 
         log.info("{} Ponto de coleta atualizado: ID={}, Nome={}, por={}", LOG_PREFIX, updatedPoint.getId(), updatedPoint.getName(), updatedBy.getEmail());
-        return CollectionPointDTO.fromEntity(updatedPoint);
+        return toDTOWithVolumes(updatedPoint);
     }
 
     @Transactional
@@ -318,7 +339,7 @@ public class CollectionPointService {
                 oldValues, toJson(updatedPoint), ipAddress, userAgent);
 
         log.info("{} Coletor {} atribuído ao ponto {} por {}", LOG_PREFIX, collector.getName(), point.getName(), assignedBy.getEmail());
-        return CollectionPointDTO.fromEntity(updatedPoint);
+        return toDTOWithVolumes(updatedPoint);
     }
 
     @Transactional
@@ -351,7 +372,7 @@ public class CollectionPointService {
                 oldValues, toJson(updatedPoint), ipAddress, userAgent);
 
         log.info("{} Coletor desatribuído do ponto {} por {}", LOG_PREFIX, point.getName(), unassignedBy.getEmail());
-        return CollectionPointDTO.fromEntity(updatedPoint);
+        return toDTOWithVolumes(updatedPoint);
     }
 
     @Transactional
@@ -401,7 +422,7 @@ public class CollectionPointService {
                 oldValues, toJson(updatedPoint), ipAddress, userAgent);
 
         log.info("{} Volume atualizado para ponto {}: {}L, Status={}, por={}", LOG_PREFIX, updatedPoint.getName(), volumeLiters, updatedPoint.getStatus(), updatedBy.getEmail());
-        return CollectionPointDTO.fromEntity(updatedPoint);
+        return toDTOWithVolumes(updatedPoint);
     }
 
     @Transactional
@@ -446,6 +467,82 @@ public class CollectionPointService {
 
         int newVolume = Math.max(0, point.getCurrentVolumeLiters() - removedLiters);
         return updateVolume(pointId, newVolume, updatedBy, ipAddress, userAgent);
+    }
+
+    @Transactional
+    public CollectionPointDTO inactivatePoint(UUID id, User inactivatedBy, String ipAddress, String userAgent) {
+        log.info("{} Inativando ponto de coleta ID: {} por usuário: {}", LOG_PREFIX, id, inactivatedBy.getEmail());
+
+        CollectionPoint point = pointRepository.findById(id)
+                .orElseThrow(() -> {
+                    log.warn("{} Ponto de coleta não encontrado para inativação: {}", LOG_PREFIX, id);
+                    return new ResourceNotFoundException("Collection Point", "id", id);
+                });
+
+        // ESTABLISHMENT can only inactivate their own points
+        if (inactivatedBy.getRole() == User.UserRole.ESTABLISHMENT) {
+            if (point.getEstablishment() == null || !point.getEstablishment().getId().equals(inactivatedBy.getId())) {
+                log.warn("{} Estabelecimento {} tentou inativar ponto não próprio: {}", LOG_PREFIX, inactivatedBy.getEmail(), id);
+                throw new BusinessException("Você só pode inativar seus próprios pontos de coleta", "POINT_NOT_OWNED");
+            }
+        }
+
+        if (point.getStatus() == CollectionPoint.PointStatus.INACTIVE) {
+            log.warn("{} Tentativa de inativar ponto já inativo: {}", LOG_PREFIX, id);
+            throw new BusinessException("Ponto de coleta já está inativo", "POINT_ALREADY_INACTIVE");
+        }
+
+        String oldValues = toJson(point);
+        log.debug("{} Valores anteriores do ponto {}: {}", LOG_PREFIX, id, oldValues);
+
+        point.setStatus(CollectionPoint.PointStatus.INACTIVE);
+
+        CollectionPoint updatedPoint = pointRepository.save(point);
+
+        // Log audit
+        auditLogService.logUpdate("COLLECTION_POINT", updatedPoint.getId(), inactivatedBy,
+                oldValues, toJson(updatedPoint), ipAddress, userAgent);
+
+        log.info("{} Ponto de coleta inativado: ID={}, Nome={}, por={}", LOG_PREFIX, updatedPoint.getId(), updatedPoint.getName(), inactivatedBy.getEmail());
+        return toDTOWithVolumes(updatedPoint);
+    }
+
+    @Transactional
+    public CollectionPointDTO activatePoint(UUID id, User activatedBy, String ipAddress, String userAgent) {
+        log.info("{} Reativando ponto de coleta ID: {} por usuário: {}", LOG_PREFIX, id, activatedBy.getEmail());
+
+        CollectionPoint point = pointRepository.findById(id)
+                .orElseThrow(() -> {
+                    log.warn("{} Ponto de coleta não encontrado para reativação: {}", LOG_PREFIX, id);
+                    return new ResourceNotFoundException("Collection Point", "id", id);
+                });
+
+        // ESTABLISHMENT can only activate their own points
+        if (activatedBy.getRole() == User.UserRole.ESTABLISHMENT) {
+            if (point.getEstablishment() == null || !point.getEstablishment().getId().equals(activatedBy.getId())) {
+                log.warn("{} Estabelecimento {} tentou reativar ponto não próprio: {}", LOG_PREFIX, activatedBy.getEmail(), id);
+                throw new BusinessException("Você só pode reativar seus próprios pontos de coleta", "POINT_NOT_OWNED");
+            }
+        }
+
+        if (point.getStatus() != CollectionPoint.PointStatus.INACTIVE) {
+            log.warn("{} Tentativa de reativar ponto que não está inativo: {} (status: {})", LOG_PREFIX, id, point.getStatus());
+            throw new BusinessException("Apenas pontos inativos podem ser reativados", "POINT_NOT_INACTIVE");
+        }
+
+        String oldValues = toJson(point);
+        log.debug("{} Valores anteriores do ponto {}: {}", LOG_PREFIX, id, oldValues);
+
+        point.setStatus(CollectionPoint.PointStatus.ACTIVE);
+
+        CollectionPoint updatedPoint = pointRepository.save(point);
+
+        // Log audit
+        auditLogService.logUpdate("COLLECTION_POINT", updatedPoint.getId(), activatedBy,
+                oldValues, toJson(updatedPoint), ipAddress, userAgent);
+
+        log.info("{} Ponto de coleta reativado: ID={}, Nome={}, por={}", LOG_PREFIX, updatedPoint.getId(), updatedPoint.getName(), activatedBy.getEmail());
+        return toDTOWithVolumes(updatedPoint);
     }
 
     private void mapDTOToEntity(CollectionPointDTO dto, CollectionPoint entity) {

@@ -90,4 +90,8 @@ public interface CollectionScheduleRepository extends JpaRepository<CollectionSc
     // Find schedules without collector for a specific establishment (PENDING only)
     @Query("SELECT s FROM CollectionSchedule s WHERE s.collectionPoint.establishment = :establishment AND s.collector IS NULL AND s.status = :pendingStatus ORDER BY s.scheduledDate, s.startTime")
     List<CollectionSchedule> findByEstablishmentAndNoCollector(@Param("establishment") User establishment, @Param("pendingStatus") CollectionSchedule.ScheduleStatus pendingStatus);
+
+    // Sum estimated volumes for pending schedules by collection point
+    @Query("SELECT COALESCE(SUM(s.estimatedVolumeLiters), 0) FROM CollectionSchedule s WHERE s.collectionPoint.id = :pointId AND s.status IN (:pendingStatuses)")
+    Integer sumPendingEstimatedVolumesByPoint(@Param("pointId") UUID pointId, @Param("pendingStatuses") List<CollectionSchedule.ScheduleStatus> pendingStatuses);
 }

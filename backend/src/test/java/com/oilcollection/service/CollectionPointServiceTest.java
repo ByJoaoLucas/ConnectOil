@@ -352,4 +352,151 @@ class CollectionPointServiceTest {
 
         assertEquals("POINT_NOT_OWNED", exception.getErrorCode());
     }
+
+    // ===== INACTIVATE/ACTIVATE POINT TESTS =====
+
+    @Test
+    void inactivatePoint_EstablishmentOwnPoint_Success() {
+        // Dado: ponto ACTIVE do estabelecimento
+        testPoint.setStatus(CollectionPoint.PointStatus.ACTIVE);
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+        when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(auditLogService.logUpdate(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(null);
+
+        // Quando: inativar ponto
+        CollectionPointDTO result = pointService.inactivatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent");
+
+        // Então: status deve ser INACTIVE
+        assertEquals(CollectionPoint.PointStatus.INACTIVE, result.getStatus());
+        verify(pointRepository).save(argThat(p -> p.getStatus() == CollectionPoint.PointStatus.INACTIVE));
+        verify(auditLogService).logUpdate(eq("CollectionPoint"), eq(testPoint.getId().toString()), any(), any(), eq("127.0.0.1"), eq("test-agent"), eq("inactivate"), eq(testEstablishment.getId().toString()), isNull());
+    }
+
+    @Test
+    void inactivatePoint_EstablishmentOtherPoint_ThrowsException() {
+        // Dado: ponto de outro estabelecimento
+        User otherEstablishment = User.builder()
+                .id(UUID.randomUUID())
+                .role(User.UserRole.ESTABLISHMENT)
+                .build();
+        testPoint.setEstablishment(otherEstablishment);
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+
+        // Quando: estabelecimento tentar inativar
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> pointService.inactivatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent"));
+
+        // Então: deve lançar POINT_NOT_OWNED
+        assertEquals("POINT_NOT_OWNED", exception.getErrorCode());
+    }
+
+    @Test
+    void inactivatePoint_AlreadyInactive_ThrowsException() {
+        // Dado: ponto já INACTIVE
+        testPoint.setStatus(CollectionPoint.PointStatus.INACTIVE);
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+
+        // Quando: tentar inativar novamente
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> pointService.inactivatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent"));
+
+        // Então: deve lançar POINT_ALREADY_INACTIVE
+        assertEquals("POINT_ALREADY_INACTIVE", exception.getErrorCode());
+    }
+
+    @Test
+    void activatePoint_EstablishmentOwnPoint_Success() {
+        // Dado: ponto INACTIVE do estabelecimento
+        testPoint.setStatus(CollectionPoint.PointStatus.INACTIVE);
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+        when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(auditLogService.logUpdate(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(null);
+
+        // Quando: reativar ponto
+        CollectionPointDTO result = pointService.activatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent");
+
+        // Então: status deve ser ACTIVE
+        assertEquals(CollectionPoint.PointStatus.ACTIVE, result.getStatus());
+        verify(pointRepository).save(argThat(p -> p.getStatus() == CollectionPoint.PointStatus.ACTIVE));
+        verify(auditLogService).logUpdate(eq("CollectionPoint"), eq(testPoint.getId().toString()), any(), any(), eq("127.0.0.1"), eq("test-agent"), eq("activate"), eq(testEstablishment.getId().toString()), isNull());
+    }
+
+    @Test
+    void activatePoint_EstablishmentOtherPoint_ThrowsException() {
+        // Dado: ponto de outro estabelecimento
+        User otherEstablishment = User.builder()
+                .id(UUID.randomUUID())
+                .role(User.UserRole.ESTABLISHMENT)
+                .build();
+        testPoint.setEstablishment(otherEstablishment);
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+
+        // Quando: estabelecimento tentar reativar
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> pointService.activatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent"));
+
+        // Então: deve lançar POINT_NOT_OWNED
+        assertEquals("POINT_NOT_OWNED", exception.getErrorCode());
+    }
+
+    @Test
+    void activatePoint_NotInactive_ThrowsException() {
+        // Dado: ponto ACTIVE (não INACTIVE)
+        testPoint.setStatus(CollectionPoint.PointStatus.ACTIVE);
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+
+        // Quando: tentar reativar ponto já ativo
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> pointService.activatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent"));
+
+        // Então: deve lançar POINT_NOT_INACTIVE
+        assertEquals("POINT_NOT_INACTIVE", exception.getErrorCode());
+    }
+
+    @Test
+    void inactivatePoint_NotFound_ThrowsException() {
+        // Dado: ponto não existe
+        UUID nonExistentId = UUID.randomUUID();
+        when(pointRepository.findById(nonExistentId)).thenReturn(Optional.empty());
+
+        // Quando: tentar inativar
+        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
+                () -> pointService.inactivatePoint(nonExistentId, testEstablishment, "127.0.0.1", "test-agent"));
+
+        // Então: deve lançar ResourceNotFoundException
+        assertTrue(exception.getMessage().contains("Ponto de coleta não encontrado"));
+    }
+
+    @Test
+    void activatePoint_NotFound_ThrowsException() {
+        // Dado: ponto não existe
+        UUID nonExistentId = UUID.randomUUID();
+        when(pointRepository.findById(nonExistentId)).thenReturn(Optional.empty());
+
+        // Quando: tentar reativar
+        ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,
+                () -> pointService.activatePoint(nonExistentId, testEstablishment, "127.0.0.1", "test-agent"));
+
+        // Então: deve lançar ResourceNotFoundException
+        assertTrue(exception.getMessage().contains("Ponto de coleta não encontrado"));
+    }
+
+    @Test
+    void inactivatePoint_PreservesVolumeAndCapacity() {
+        // Dado: ponto com volume e capacidade
+        testPoint.setCurrentVolumeLiters(500);
+        testPoint.setCapacityLiters(1000);
+        testPoint.setStatus(CollectionPoint.PointStatus.ACTIVE);
+        when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
+        when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(auditLogService.logUpdate(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(null);
+
+        // Quando: inativar ponto
+        CollectionPointDTO result = pointService.inactivatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent");
+
+        // Então: volume e capacidade devem ser preservados
+        assertEquals(CollectionPoint.PointStatus.INACTIVE, result.getStatus());
+        assertEquals(500, result.getCurrentVolumeLiters());
+        assertEquals(1000, result.getCapacityLiters());
+    }
 }

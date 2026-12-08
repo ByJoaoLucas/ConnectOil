@@ -241,6 +241,9 @@ export default function SchedulesPage() {
     mutationFn: (data: ScheduleFormData) => schedulesApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: schedulesQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Agendamento criado com sucesso!');
       setIsModalOpen(false);
       setPreselectedCollectionPointId('');
@@ -312,6 +315,9 @@ export default function SchedulesPage() {
     mutationFn: (id: string) => schedulesApi.complete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: schedulesQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Agendamento concluído!');
     },
     onError: (error: any) => {
@@ -323,6 +329,9 @@ export default function SchedulesPage() {
     mutationFn: ({ id, reason }: { id: string; reason: string }) => schedulesApi.cancel(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: schedulesQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Agendamento cancelado!');
       setCancelScheduleId(null);
       setCancelReason('');

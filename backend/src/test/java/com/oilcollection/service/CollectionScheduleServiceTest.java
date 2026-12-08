@@ -413,6 +413,21 @@ class CollectionScheduleServiceTest {
         verify(scheduleRepository, never()).save(any());
     }
 
+    @Test
+    void createSchedule_WithInactivePoint_ThrowsException() {
+        // Dado: ponto INACTIVE
+        establishmentPoint.setStatus(CollectionPoint.PointStatus.INACTIVE);
+        when(pointRepository.findById(testPointId)).thenReturn(Optional.of(establishmentPoint));
+
+        // Quando: tentar criar agendamento
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> scheduleService.createSchedule(createRequest, establishmentUser, "127.0.0.1", "test-agent"));
+
+        // Então: deve lançar POINT_INACTIVE
+        assertEquals("POINT_INACTIVE", exception.getErrorCode());
+        verify(scheduleRepository, never()).save(any());
+    }
+
     // ===== TESTS FOR ESTABLISHMENT CANCELLATION (2-HOUR RULE) =====
 
     @Test

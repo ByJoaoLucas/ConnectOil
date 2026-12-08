@@ -69,6 +69,9 @@ export interface CollectionPoint {
   status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'FULL' | 'PENDING_APPROVAL';
   capacityLiters?: number;
   currentVolumeLiters: number;
+  // Dynamic volume fields
+  pendingVolumeLiters?: number;
+  totalVolumeLiters?: number;
   contactName?: string;
   contactPhone?: string;
   contactEmail?: string;

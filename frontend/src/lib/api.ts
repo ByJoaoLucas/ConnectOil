@@ -150,6 +150,10 @@ export const collectionPointsApi = {
     api.put(`/collection-points/${id}`, data),
   delete: (id: string) =>
     api.delete(`/collection-points/${id}`),
+  inactivate: (id: string) =>
+    api.post(`/collection-points/${id}/inactivate`),
+  activate: (id: string) =>
+    api.post(`/collection-points/${id}/activate`),
   assignCollector: (pointId: string, collectorId: string) =>
     api.put(`/collection-points/${pointId}/collector/${collectorId}`),
   unassignCollector: (pointId: string) =>
@@ -194,8 +198,17 @@ export const schedulesApi = {
   // Establishment schedules without collector (PENDING only)
   getEstablishmentSchedulesWithoutCollector: () =>
     api.get('/schedules/establishment/without-collector'),
-  create: (data: any) =>
-    api.post('/schedules', data),
+  create: (data: any) => {
+    const promise = api.post('/schedules', data);
+    // Invalidate collection points cache to update dynamic volume
+    promise.finally(() => {
+      if (typeof window !== 'undefined') {
+        // We'll use a global event or queryClient invalidation through a callback
+        // This is handled in the components that use this API
+      }
+    });
+    return promise;
+  },
   update: (id: string, data: any) =>
     api.put(`/schedules/${id}`, data),
   confirm: (id: string) =>
@@ -206,10 +219,24 @@ export const schedulesApi = {
     api.put(`/schedules/${id}/start`),
   arrive: (id: string) =>
     api.put(`/schedules/${id}/arrive`),
-  complete: (id: string) =>
-    api.put(`/schedules/${id}/complete`),
-  cancel: (id: string, reason: string) =>
-    api.put(`/schedules/${id}/cancel`, null, { params: { reason } }),
+  complete: (id: string) => {
+    const promise = api.put(`/schedules/${id}/complete`);
+    promise.finally(() => {
+      if (typeof window !== 'undefined') {
+        // Cache invalidation handled in components
+      }
+    });
+    return promise;
+  },
+  cancel: (id: string, reason: string) => {
+    const promise = api.put(`/schedules/${id}/cancel`, null, { params: { reason } });
+    promise.finally(() => {
+      if (typeof window !== 'undefined') {
+        // Cache invalidation handled in components
+      }
+    });
+    return promise;
+  },
   reschedule: (id: string, newDate: string, newStartTime?: string) =>
     api.put(`/schedules/${id}/reschedule`, null, { params: { newDate, newStartTime } }),
   delete: (id: string) =>

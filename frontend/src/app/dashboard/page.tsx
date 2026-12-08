@@ -408,7 +408,7 @@ function UnassignedSchedulesCard({
                 <div className="col-span-2">
                   <dt className="text-sm text-gray-600">Valor Estimado</dt>
                   <dd className="font-medium text-gray-900">
-                    {schedule.estimatedVolumeLiters != null ? formatCurrency(schedule.estimatedVolumeLiters * 1) : 'Não calculado'}
+                    {schedule.estimatedVolumeLiters != null ? formatCurrency(schedule.estimatedVolumeLiters * 2.5) : 'Não calculado'}
                   </dd>
                 </div>
               </dl>

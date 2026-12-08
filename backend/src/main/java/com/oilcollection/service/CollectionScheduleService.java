@@ -250,6 +250,12 @@ public class CollectionScheduleService {
                     return new ResourceNotFoundException("Collection Point", "id", request.getCollectionPointId());
                 });
 
+        // Validate point is not inactive
+        if (point.getStatus() == CollectionPoint.PointStatus.INACTIVE) {
+            log.warn("{} Tentativa de criar agendamento para ponto inativo: {}", LOG_PREFIX, point.getId());
+            throw new BusinessException("Não é possível criar agendamento para ponto inativo. Reative o ponto primeiro.", "POINT_INACTIVE");
+        }
+
         // US02 - ESTABLISHMENT creates schedule without collector
         User collector = null;
         boolean isEstablishment = createdBy.getRole() == User.UserRole.ESTABLISHMENT;

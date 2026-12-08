@@ -2,6 +2,9 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import CollectionPointsPage from './page';
 
+// Mock window.confirm to return true in tests
+global.confirm = jest.fn(() => true);
+
 const invalidateMock = jest.fn();
 const mockMutationOptions: Array<any> = [];
 const mockMutateFns: Array<jest.Mock> = [];
@@ -68,6 +71,8 @@ jest.mock('@/lib/api', () => ({
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    inactivate: jest.fn(),
+    activate: jest.fn(),
   },
 }));
 
@@ -173,10 +178,19 @@ describe('CollectionPointsPage', () => {
       expect(screen.queryByText('Novo Ponto de Coleta')).not.toBeInTheDocument();
     });
 
-    it('shows delete button for admin/collector', () => {
+    it('shows delete button for admin', () => {
+      // Switch to admin user
+      useAuth.mockReturnValue({ user: mockAdminUser });
       render(<CollectionPointsPage />);
 
       expect(screen.getByRole('button', { name: 'Excluir' })).toBeInTheDocument();
+    });
+
+    it('does not show delete button for collector', () => {
+      // Collector user (default for this describe block)
+      render(<CollectionPointsPage />);
+
+      expect(screen.queryByRole('button', { name: 'Excluir' })).not.toBeInTheDocument();
     });
   });
 
@@ -266,9 +280,16 @@ describe('CollectionPointsPage', () => {
       });
 
       expect(screen.getByText('Confirme a localização do ponto')).toBeInTheDocument();
+
+      // After the error handler runs, the component re-renders with new mutations.
+      // The create mutation in the new render is at index (mockMutateFns.length - 5)
+      // since 5 mutations are created per render.
+      const createMutationIndexInNewRender = mockMutateFns.length - 5;
+
       fireEvent.click(screen.getByText('Confirmar localização e salvar'));
 
-      expect(mockMutateFns[mockMutateFns.length - 3]).toHaveBeenCalledWith({
+      // The create mutation should have been called again with confirmed location
+      expect(mockMutateFns[createMutationIndexInNewRender]).toHaveBeenCalledWith({
         ...payload,
         latitude: -7.1,
         longitude: -34.8,
@@ -279,7 +300,7 @@ describe('CollectionPointsPage', () => {
     it('does not show delete button for establishment', () => {
       render(<CollectionPointsPage />);
 
-      expect(screen.queryByTitle('Excluir')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Excluir' })).not.toBeInTheDocument();
     });
 
     it('shows edit button disabled for PENDING_APPROVAL status', () => {
@@ -312,6 +333,160 @@ describe('CollectionPointsPage', () => {
       // Should show disabled edit button
       const editButton = screen.getByTitle('Aguardando aprovação');
       expect(editButton).toBeDisabled();
+    });
+
+    it('shows "Inativar" button for ACTIVE points', () => {
+      // Override mock for ACTIVE point
+      require('@tanstack/react-query').useQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
+        if (queryKey[0] === 'collectionPoints' && queryKey[1] === 'my') {
+          return {
+            data: {
+              data: [{
+                id: 'point-1',
+                name: 'Ponto Ativo',
+                address: 'Rua D, 400',
+                city: 'Belo Horizonte',
+                state: 'MG',
+                status: 'ACTIVE',
+                capacityLiters: 500,
+                currentVolumeLiters: 100,
+                fillPercentage: 20,
+                collectorName: null,
+              }],
+            },
+            isLoading: false,
+          };
+        }
+        return { data: { data: [] }, isLoading: false };
+      });
+
+      render(<CollectionPointsPage />);
+
+      // Should show Inativar button
+      const inactivateButton = screen.getByRole('button', { name: 'Inativar' });
+      expect(inactivateButton).toBeInTheDocument();
+      expect(inactivateButton).not.toBeDisabled();
+    });
+
+    it('shows "Reativar" button for INACTIVE points', () => {
+      // Override mock for INACTIVE point
+      require('@tanstack/react-query').useQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
+        if (queryKey[0] === 'collectionPoints' && queryKey[1] === 'my') {
+          return {
+            data: {
+              data: [{
+                id: 'point-1',
+                name: 'Ponto Inativo',
+                address: 'Rua E, 500',
+                city: 'Curitiba',
+                state: 'PR',
+                status: 'INACTIVE',
+                capacityLiters: 500,
+                currentVolumeLiters: 0,
+                fillPercentage: 0,
+                collectorName: null,
+              }],
+            },
+            isLoading: false,
+          };
+        }
+        return { data: { data: [] }, isLoading: false };
+      });
+
+      render(<CollectionPointsPage />);
+
+      // Should show Reativar button
+      const activateButton = screen.getByRole('button', { name: 'Reativar' });
+      expect(activateButton).toBeInTheDocument();
+      expect(activateButton).not.toBeDisabled();
+    });
+
+    it('does not show "Excluir" button for establishment', () => {
+      render(<CollectionPointsPage />);
+
+      // Establishment should not see delete button
+      expect(screen.queryByRole('button', { name: 'Excluir' })).not.toBeInTheDocument();
+    });
+
+    it('calls inactivate API when Inativar button is clicked', () => {
+      // Override mock for ACTIVE point
+      require('@tanstack/react-query').useQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
+        if (queryKey[0] === 'collectionPoints' && queryKey[1] === 'my') {
+          return {
+            data: {
+              data: [{
+                id: 'point-1',
+                name: 'Ponto Ativo',
+                address: 'Rua D, 400',
+                city: 'Belo Horizonte',
+                state: 'MG',
+                status: 'ACTIVE',
+                capacityLiters: 500,
+                currentVolumeLiters: 100,
+                fillPercentage: 20,
+                collectorName: null,
+              }],
+            },
+            isLoading: false,
+          };
+        }
+        return { data: { data: [] }, isLoading: false };
+      });
+
+      render(<CollectionPointsPage />);
+
+      // The inactivate mutation is the 4th one created in this render (index = mockMutateFns.length - 2)
+      // create=0, update=1, delete=2, inactivate=3, activate=4 (relative to this render)
+      // Since 5 mutations per render, the indices in mockMutateFns are:
+      // length-5, length-4, length-3, length-2, length-1
+      const inactivateMutationIndex = mockMutateFns.length - 2;
+
+      // Find the Inativar button and click it (confirm returns true in test env)
+      const inactivateButton = screen.getByRole('button', { name: 'Inativar' });
+      act(() => {
+        fireEvent.click(inactivateButton);
+      });
+
+      expect(mockMutateFns[inactivateMutationIndex]).toHaveBeenCalledWith('point-1');
+    });
+
+    it('calls activate API when Reativar button is clicked', () => {
+      // Override mock for INACTIVE point
+      require('@tanstack/react-query').useQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
+        if (queryKey[0] === 'collectionPoints' && queryKey[1] === 'my') {
+          return {
+            data: {
+              data: [{
+                id: 'point-1',
+                name: 'Ponto Inativo',
+                address: 'Rua E, 500',
+                city: 'Curitiba',
+                state: 'PR',
+                status: 'INACTIVE',
+                capacityLiters: 500,
+                currentVolumeLiters: 0,
+                fillPercentage: 0,
+                collectorName: null,
+              }],
+            },
+            isLoading: false,
+          };
+        }
+        return { data: { data: [] }, isLoading: false };
+      });
+
+      render(<CollectionPointsPage />);
+
+      // The activate mutation is the 5th one created in this render (index = mockMutateFns.length - 1)
+      const activateMutationIndex = mockMutateFns.length - 1;
+
+      // Find the Reativar button and click it (confirm returns true in test env)
+      const activateButton = screen.getByRole('button', { name: 'Reativar' });
+      act(() => {
+        fireEvent.click(activateButton);
+      });
+
+      expect(mockMutateFns[activateMutationIndex]).toHaveBeenCalledWith('point-1');
     });
   });
 });

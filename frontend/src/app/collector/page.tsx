@@ -207,6 +207,9 @@ export default function CollectorDashboardPage() {
     mutationFn: (id: string) => schedulesApi.confirm(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Agendamento confirmado!');
     },
     onError: (error: any) => {
@@ -218,6 +221,9 @@ export default function CollectorDashboardPage() {
     mutationFn: (id: string) => schedulesApi.accept(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Coleta aceita!');
     },
     onError: (error: any) => {
@@ -229,6 +235,9 @@ export default function CollectorDashboardPage() {
     mutationFn: (id: string) => schedulesApi.start(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Coleta iniciada!');
     },
     onError: (error: any) => {
@@ -240,6 +249,9 @@ export default function CollectorDashboardPage() {
     mutationFn: (id: string) => schedulesApi.arrive(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Chegada registrada. Informe o volume coletado.');
     },
     onError: (error: any) => {
@@ -251,6 +263,9 @@ export default function CollectorDashboardPage() {
     mutationFn: ({ id, reason }: { id: string; reason: string }) => schedulesApi.cancel(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
       toast.success('Agendamento cancelado!');
     },
     onError: (error: any) => {
