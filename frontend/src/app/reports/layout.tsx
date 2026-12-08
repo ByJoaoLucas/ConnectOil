@@ -12,7 +12,7 @@ export default function ReportsLayout({ children }: { children: React.ReactNode 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       router.push('/login');
-    } else if (!isLoading && isAuthenticated && user?.role !== 'ADMIN') {
+    } else if (!isLoading && isAuthenticated && !['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'].includes(user?.role || '')) {
       router.push('/dashboard');
     }
   }, [isAuthenticated, isLoading, user, router]);
@@ -25,7 +25,7 @@ export default function ReportsLayout({ children }: { children: React.ReactNode 
     );
   }
 
-  if (!isAuthenticated || user?.role !== 'ADMIN') {
+  if (!isAuthenticated || !['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'].includes(user?.role || '')) {
     return null;
   }
 

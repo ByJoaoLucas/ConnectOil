@@ -98,7 +98,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(JSON.parse(storedUser));
 
           api.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
-          await api.get('/auth/me');
+          const { data: currentUser } = await api.get<User>('/auth/me');
+          setUser(currentUser);
+          localStorage.setItem('user', JSON.stringify(currentUser));
         } catch {
           try {
             await refreshAccessToken();

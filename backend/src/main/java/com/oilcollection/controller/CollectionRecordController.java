@@ -15,6 +15,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -78,7 +79,11 @@ public class CollectionRecordController {
     public ResponseEntity<List<CollectionRecordDTO>> getRecordsByCollectorAndDateRange(
             @PathVariable UUID collectorId,
             @RequestParam LocalDateTime start,
-            @RequestParam LocalDateTime end) {
+            @RequestParam LocalDateTime end,
+            @AuthenticationPrincipal User currentUser) {
+        if (currentUser.getRole() != User.UserRole.ADMIN && !currentUser.getId().equals(collectorId)) {
+            throw new AccessDeniedException("Coletores só podem consultar os próprios registros");
+        }
         return ResponseEntity.ok(recordService.getRecordsByCollectorAndDateRange(collectorId, start, end));
     }
 

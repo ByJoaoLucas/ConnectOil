@@ -32,6 +32,10 @@ public class CollectionScheduleDTO {
 
     private String collectorName;
 
+    private String collectorEmail;
+
+    private String collectorPhoneNumber;
+
     @NotNull(message = "Scheduled date is required")
     @FutureOrPresent(message = "Scheduled date must be today or in the future")
     private LocalDate scheduledDate;
@@ -120,6 +124,8 @@ public class CollectionScheduleDTO {
         if (schedule.getCollector() != null) {
             dto.setCollectorId(schedule.getCollector().getId());
             dto.setCollectorName(schedule.getCollector().getName());
+            dto.setCollectorEmail(schedule.getCollector().getEmail());
+            dto.setCollectorPhoneNumber(schedule.getCollector().getPhoneNumber());
         }
         dto.setScheduledDate(schedule.getScheduledDate());
         dto.setStartTime(schedule.getStartTime());

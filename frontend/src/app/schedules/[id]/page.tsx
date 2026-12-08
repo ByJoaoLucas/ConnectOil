@@ -46,6 +46,7 @@ import { SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import AcceptCollectionModal from '@/components/AcceptCollectionModal';
 
 interface ScheduleFormData {
   collectionPointId: string;
@@ -77,6 +78,7 @@ export default function ScheduleDetailPage() {
   const isAdmin = user?.role === 'ADMIN';
   const id = params?.id as string;
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isAcceptModalOpen, setIsAcceptModalOpen] = useState(false);
 
   const { data: scheduleData, isLoading: scheduleLoading, error: scheduleError } = useQuery({
     queryKey: ['schedule', id],
@@ -146,6 +148,7 @@ export default function ScheduleDetailPage() {
   const acceptMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.accept(id),
     onSuccess: () => {
+      setIsAcceptModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['schedule', id] });
       queryClient.invalidateQueries({ queryKey: ['schedules'] });
       toast.success('Coleta aceita com sucesso!');
@@ -197,9 +200,7 @@ export default function ScheduleDetailPage() {
   };
 
   const handleAccept = () => {
-    if (confirm('Aceitar esta coleta? Você será atribuído como coletor responsável.')) {
-      acceptMutation.mutate(id);
-    }
+    setIsAcceptModalOpen(true);
   };
 
   const handleStart = () => {
@@ -496,6 +497,12 @@ export default function ScheduleDetailPage() {
           </div>
         </div>
       )}
+      <AcceptCollectionModal
+        schedule={isAcceptModalOpen ? schedule || null : null}
+        isLoading={acceptMutation.isPending}
+        onClose={() => setIsAcceptModalOpen(false)}
+        onConfirm={() => acceptMutation.mutate(id)}
+      />
     </div>
   );
 }

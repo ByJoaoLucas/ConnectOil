@@ -295,11 +295,11 @@ describe('SchedulesPage', () => {
       expect(container.querySelector('table')).not.toBeInTheDocument();
     });
 
-    it('does not show collector column in table for establishment', () => {
+    it('shows collector assignment details for establishment schedules', () => {
       render(<SchedulesPage/>);
 
-      // Should not have "Coletor" column header
-      expect(screen.queryByText('Coletor')).not.toBeInTheDocument();
+      expect(screen.getByText('Coletor')).toBeInTheDocument();
+      expect(screen.getByText('Não atribuído')).toBeInTheDocument();
     });
 
     it('shows Venda badge for SALE type', () => {

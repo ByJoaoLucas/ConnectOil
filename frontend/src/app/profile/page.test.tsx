@@ -81,6 +81,18 @@ describe('ProfilePage', () => {
     expect(badge).toBeInTheDocument();
   });
 
+  it('updates profile details without sending email', async () => {
+    mockUpdateProfile.mockResolvedValue({ data: { id: '1', email: 'joao@example.com' } });
+    renderProfile();
+
+    expect(screen.getByDisplayValue('joao@example.com')).toHaveAttribute('readonly');
+    fireEvent.click(screen.getByText('Salvar Alterações'));
+
+    await waitFor(() => {
+      expect(mockUpdateProfile).toHaveBeenCalledWith(expect.not.objectContaining({ email: expect.anything() }));
+    });
+  });
+
   it('renders Zona de Perigo for ESTABLISHMENT role', () => {
     renderProfile();
 

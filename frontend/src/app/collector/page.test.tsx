@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import CollectorDashboardPage from './page';
 
 const mockUseQuery = jest.fn();
@@ -98,7 +98,10 @@ describe('CollectorDashboardPage', () => {
     expect(container.querySelector('table')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /aceitar coleta/i }));
 
-    expect(window.confirm).toHaveBeenCalledWith('Aceitar esta coleta?');
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Aceitar esta coleta? Você será atribuído como coletor responsável.',
+    );
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /aceitar coleta/i }));
     expect(mockAcceptSchedule).toHaveBeenCalledWith('schedule-1');
   });
 
@@ -250,10 +253,7 @@ describe('CollectorDashboardPage', () => {
       expect.stringContaining('google.com/maps/search'),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Ver informações de Ponto sem agendamento' }));
-    expect(screen.getByRole('link', { name: 'Agendar coleta neste ponto' })).toHaveAttribute(
-      'href',
-      '/schedules?pointId=point-3',
-    );
+    expect(screen.queryByRole('link', { name: 'Agendar coleta neste ponto' })).not.toBeInTheDocument();
   });
 
   it('lets the collector open nearby point details and accept its scheduled collection', () => {
@@ -297,7 +297,10 @@ describe('CollectorDashboardPage', () => {
     const acceptButtons = screen.getAllByRole('button', { name: 'Aceitar coleta' });
     fireEvent.click(acceptButtons[acceptButtons.length - 1]);
 
-    expect(window.confirm).toHaveBeenCalledWith('Aceitar esta coleta?');
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Aceitar esta coleta? Você será atribuído como coletor responsável.',
+    );
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /aceitar coleta/i }));
     expect(mockAcceptSchedule).toHaveBeenCalledWith('schedule-1');
   });
 

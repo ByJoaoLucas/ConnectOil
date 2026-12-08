@@ -16,6 +16,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -138,7 +139,11 @@ public class CollectionScheduleController {
     public ResponseEntity<List<CollectionScheduleDTO>> getSchedulesByCollectorAndDateRange(
             @PathVariable UUID collectorId,
             @RequestParam LocalDate start,
-            @RequestParam LocalDate end) {
+            @RequestParam LocalDate end,
+            @AuthenticationPrincipal User currentUser) {
+        if (currentUser.getRole() != User.UserRole.ADMIN && !currentUser.getId().equals(collectorId)) {
+            throw new AccessDeniedException("Coletores só podem consultar os próprios agendamentos");
+        }
         return ResponseEntity.ok(scheduleService.getSchedulesByCollectorAndDateRange(collectorId, start, end));
     }
 
@@ -170,7 +175,7 @@ public class CollectionScheduleController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR', 'ESTABLISHMENT')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ESTABLISHMENT')")
     @Operation(summary = "Create new schedule")
     public ResponseEntity<CollectionScheduleDTO> createSchedule(
             @Valid @RequestBody CollectionScheduleDTO request,

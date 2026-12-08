@@ -28,6 +28,7 @@ import { USER_ROLE_LABELS } from '@/types';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { formatPhoneNumber } from '@/lib/formatPhoneNumber';
 
 interface UserFormData {
   name: string;
@@ -46,6 +47,21 @@ const userSchema = z.object({
   password: z.string().min(6, 'Senha deve ter pelo menos 6 caracteres').optional().or(z.literal('')),
   role: z.enum(['ADMIN', 'COLLECTOR', 'ESTABLISHMENT']),
 });
+
+function formatCpf(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+
+  if (digits.length > 9) {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+  }
+  if (digits.length > 6) {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  }
+  if (digits.length > 3) {
+    return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  }
+  return digits;
+}
 
 export default function UsersPage() {
   const [search, setSearch] = useState('');
@@ -370,12 +386,14 @@ function UserForm({
       role: 'COLLECTOR',
     },
   });
+  const cpfRegistration = register('cpf');
+  const phoneRegistration = register('phoneNumber');
 
   if (initialData) {
     setValue('name', initialData.name);
     setValue('email', initialData.email);
-    setValue('cpf', initialData.cpf || initialData.cnpj || '');
-    setValue('phoneNumber', initialData.phoneNumber || '');
+    setValue('cpf', initialData.cpf ? formatCpf(initialData.cpf) : initialData.cnpj || '');
+    setValue('phoneNumber', formatPhoneNumber(initialData.phoneNumber));
     setValue('role', initialData.role);
   }
 
@@ -396,13 +414,45 @@ function UserForm({
 
         <div>
           <label className="label">CPF *</label>
-          <input {...register('cpf')} className={`input ${errors.cpf ? 'input-error' : ''}`} placeholder="000.000.000-00" maxLength={14} />
+          <input
+            {...cpfRegistration}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              const cursorPosition = input.selectionStart ?? input.value.length;
+              const digitsBeforeCursor = input.value.slice(0, cursorPosition).replace(/\D/g, '').length;
+              input.value = formatCpf(input.value);
+              cpfRegistration.onChange(event);
+
+              let nextCursorPosition = 0;
+              let digitsFound = 0;
+              while (nextCursorPosition < input.value.length && digitsFound < digitsBeforeCursor) {
+                if (/\d/.test(input.value[nextCursorPosition])) digitsFound++;
+                nextCursorPosition++;
+              }
+              requestAnimationFrame(() => input.setSelectionRange(nextCursorPosition, nextCursorPosition));
+            }}
+            className={`input ${errors.cpf ? 'input-error' : ''}`}
+            placeholder="000.000.000-00"
+            maxLength={14}
+            inputMode="numeric"
+          />
           {errors.cpf && <p className="error-message">{errors.cpf.message}</p>}
         </div>
 
         <div>
           <label className="label">Telefone</label>
-          <input {...register('phoneNumber')} className="input" placeholder="(11) 99999-9999" />
+          <input
+            {...phoneRegistration}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              input.value = formatPhoneNumber(input.value);
+              phoneRegistration.onChange(event);
+            }}
+            className="input"
+            placeholder="(11) 99999-9999"
+            maxLength={15}
+            inputMode="numeric"
+          />
         </div>
 
         <div>

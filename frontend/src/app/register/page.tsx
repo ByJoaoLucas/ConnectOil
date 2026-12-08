@@ -12,6 +12,7 @@ import toast from 'react-hot-toast';
 import { BrandLogo } from '@/components/BrandLogo';
 import type { RegisterData } from '@/types';
 import { MapPin, Mail, Lock, User, Phone, Eye, EyeOff, Building2, Truck, Check, X } from 'lucide-react';
+import { formatPhoneNumber } from '@/lib/formatPhoneNumber';
 
 type AccountType = 'ESTABLISHMENT' | 'COLLECTOR';
 
@@ -585,13 +586,11 @@ export default function RegisterPage() {
                     autoComplete="tel"
                     className={`input pl-10 ${errors.phoneNumber ? 'input-error' : ''}`}
                     placeholder="(11) 99999-9999"
+                    maxLength={15}
+                    inputMode="numeric"
                     disabled={isLoading}
                     onChange={(e) => {
-                      const value = e.target.value.replace(/\D/g, '');
-                      const formatted = value
-                        .replace(/(\d{2})(\d)/, '($1) $2')
-                        .replace(/(\d{5})(\d{1,4})$/, '$1-$2');
-                      setValue('phoneNumber', formatted);
+                      setValue('phoneNumber', formatPhoneNumber(e.target.value));
                     }}
                   />
                 </div>

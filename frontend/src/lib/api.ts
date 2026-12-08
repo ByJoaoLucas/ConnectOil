@@ -236,6 +236,8 @@ export const recordsApi = {
     api.get(`/records/collector/${collectorId}/pending-verification`),
   getPendingEstablishmentConfirmations: () =>
     api.get('/records/establishment/pending-confirmation'),
+  getEstablishmentHistory: (start: string, end: string) =>
+    api.get('/records/establishment/history', { params: { start, end } }),
   confirmCollection: (id: string, confirmationCode: string) =>
     api.put(`/records/${id}/confirm`, null, { params: { confirmationCode } }),
   create: (data: any) =>

@@ -227,6 +227,10 @@ public class CollectionScheduleService {
     public CollectionScheduleDTO createSchedule(CollectionScheduleDTO request, User createdBy, String ipAddress, String userAgent) {
         log.info("{} Criando agendamento para ponto ID: {} por usuário: {} (role: {})", LOG_PREFIX, request.getCollectionPointId(), createdBy.getEmail(), createdBy.getRole());
 
+        if (createdBy.getRole() == User.UserRole.COLLECTOR) {
+            throw new BusinessException("Coletor não pode criar agendamentos; a solicitação deve ser feita pelo estabelecimento", "UNAUTHORIZED_ACTION");
+        }
+
         CollectionPoint point = pointRepository.findById(request.getCollectionPointId())
                 .orElseThrow(() -> {
                     log.warn("{} Ponto de coleta não encontrado: {}", LOG_PREFIX, request.getCollectionPointId());
@@ -244,25 +248,6 @@ public class CollectionScheduleService {
                 throw new BusinessException("Você só pode criar agendamentos nos seus próprios pontos de coleta", "POINT_NOT_OWNED");
             }
             log.debug("{} Agendamento criado por estabelecimento sem coletor atribuído (status PENDING)", LOG_PREFIX);
-        } else if (createdBy.getRole() == User.UserRole.COLLECTOR) {
-            // Collector can create schedule for themselves without providing collectorId
-            if (request.getCollectorId() == null) {
-                collector = createdBy;
-                log.debug("{} Coletor criando agendamento para si mesmo: {}", LOG_PREFIX, collector.getEmail());
-            } else {
-                // If collectorId provided, verify it's the same collector
-                if (!request.getCollectorId().equals(createdBy.getId())) {
-                    log.warn("{} Coletor {} tentou criar agendamento para outro coletor: {}", LOG_PREFIX, createdBy.getEmail(), request.getCollectorId());
-                    throw new BusinessException("Coletor só pode criar agendamentos para si mesmo", "UNAUTHORIZED_ACTION");
-                }
-                collector = createdBy;
-            }
-            // Check if point is assigned to another collector
-            if (point.getCollector() != null && !point.getCollector().getId().equals(collector.getId())) {
-                log.warn("{} Ponto {} já atribuído a outro coletor: {}", LOG_PREFIX, point.getId(), point.getCollector().getId());
-                throw new BusinessException("Este ponto de coleta está atribuído a outro coletor", "POINT_ASSIGNED_TO_OTHER");
-            }
-            log.debug("{} Agendamento criado com coletor atribuído: {}", LOG_PREFIX, collector.getEmail());
         } else {
             // ADMIN must provide collector
             if (request.getCollectorId() == null) {
@@ -366,8 +351,9 @@ public class CollectionScheduleService {
             notificationService.notifyScheduleCreated(point.getEstablishment().getId(), savedSchedule.getId(), point.getName());
             log.debug("{} Notificação de agendamento criada enviada para estabelecimento: {}", LOG_PREFIX, point.getEstablishment().getEmail());
         }
-
-        log.info("{} Agendamento criado: ID={}, Ponto={}, Data={}, Coletor={}, Status=PENDING", LOG_PREFIX, savedSchedule.getId(), point.getName(), request.getScheduledDate(), collector != null ? collector.getEmail() : "não atribuído");
+        log.info("{} Agendamento criado: ID={}, Ponto={}, Data={}, Coletor={}, Status={}",
+                LOG_PREFIX, savedSchedule.getId(), point.getName(), request.getScheduledDate(),
+                collector != null ? collector.getEmail() : "não atribuído", savedSchedule.getStatus());
         return CollectionScheduleDTO.fromEntity(savedSchedule);
     }
 

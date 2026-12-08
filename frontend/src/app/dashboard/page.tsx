@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import AcceptCollectionModal from '@/components/AcceptCollectionModal';
 
 // Helper para parsear data YYYY-MM-DD como data local (evita bug de fuso UTC)
 function parseLocalDate(dateString: string): Date {
@@ -73,6 +74,7 @@ function RecentSchedules({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [acceptingSchedule, setAcceptingSchedule] = useState<CollectionSchedule | null>(null);
 
   const getStatusConfig = (schedule: CollectionSchedule) => {
     const { status } = schedule;
@@ -126,6 +128,7 @@ function RecentSchedules({
   const acceptMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.accept(id),
     onSuccess: () => {
+      setAcceptingSchedule(null);
       invalidateScheduleQueries();
       toast.success('Coleta aceita!');
     },
@@ -156,7 +159,7 @@ function RecentSchedules({
     },
   });
 
-  const handleScheduleAction = async (scheduleId: string, action: string) => {
+  const handleScheduleAction = async (schedule: CollectionSchedule, action: string) => {
     if (!hasBaseLocation) {
       toast.error('Cadastre sua localização-base no perfil antes de realizar coletas.');
       router.push('/profile');
@@ -165,11 +168,13 @@ function RecentSchedules({
 
     try {
       switch (action) {
-        case 'Aceitar': await acceptMutation.mutateAsync(scheduleId); break;
-        case 'Confirmar': await confirmMutation.mutateAsync(scheduleId); break;
-        case 'Iniciar': await startMutation.mutateAsync(scheduleId); break;
-        case 'Chegar': await arriveMutation.mutateAsync(scheduleId); break;
-        case 'Concluir': router.push(`/collector/complete/${scheduleId}`); break;
+        case 'Aceitar':
+          setAcceptingSchedule(schedule);
+          break;
+        case 'Confirmar': await confirmMutation.mutateAsync(schedule.id); break;
+        case 'Iniciar': await startMutation.mutateAsync(schedule.id); break;
+        case 'Chegar': await arriveMutation.mutateAsync(schedule.id); break;
+        case 'Concluir': router.push(`/collector/complete/${schedule.id}`); break;
       }
     } catch {
       // Mutation error callbacks show the API message to the user.
@@ -216,7 +221,7 @@ function RecentSchedules({
                 </dl>
                 {showAction && (
                   <button
-                    onClick={() => handleScheduleAction(schedule.id, statusConfig.action!)}
+                    onClick={() => handleScheduleAction(schedule, statusConfig.action!)}
                     className="btn btn-primary mt-4 min-h-11 w-full"
                     disabled={!hasBaseLocation || actionPending}
                     title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
@@ -229,6 +234,12 @@ function RecentSchedules({
           })}
         </div>
       </div>
+      <AcceptCollectionModal
+        schedule={acceptingSchedule}
+        isLoading={acceptMutation.isPending}
+        onClose={() => setAcceptingSchedule(null)}
+        onConfirm={() => acceptingSchedule && acceptMutation.mutate(acceptingSchedule.id)}
+      />
     </div>
   );
 }
@@ -309,6 +320,7 @@ function AvailableCollectionsCard({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [currentPage, setCurrentPage] = useState(1);
+  const [acceptingSchedule, setAcceptingSchedule] = useState<CollectionSchedule | null>(null);
   const itemsPerPage = 5;
 
   // Filter available schedules: PENDING without collectorId
@@ -325,6 +337,7 @@ function AvailableCollectionsCard({
   const acceptMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.accept(id),
     onSuccess: () => {
+      setAcceptingSchedule(null);
       queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
       queryClient.invalidateQueries({ queryKey: ['schedules'] });
       queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
@@ -337,15 +350,13 @@ function AvailableCollectionsCard({
     },
   });
 
-  const handleAccept = (scheduleId: string) => {
+  const handleAccept = (schedule: CollectionSchedule) => {
     if (!hasBaseLocation) {
       toast.error('Cadastre sua localização-base no perfil antes de realizar coletas.');
       router.push('/profile');
       return;
     }
-    if (confirm('Aceitar esta coleta? Você será atribuído como coletor responsável.')) {
-      acceptMutation.mutate(scheduleId);
-    }
+    setAcceptingSchedule(schedule);
   };
 
   const handleViewRoute = (schedule: CollectionSchedule) => {
@@ -434,7 +445,7 @@ function AvailableCollectionsCard({
                   Visualizar Rota
                 </button>
                 <button
-                  onClick={() => handleAccept(schedule.id)}
+                  onClick={() => handleAccept(schedule)}
                   disabled={acceptMutation.isPending || !hasBaseLocation}
                   className="btn btn-success min-h-10"
                 >
@@ -467,6 +478,12 @@ function AvailableCollectionsCard({
           </div>
         )}
       </div>
+      <AcceptCollectionModal
+        schedule={acceptingSchedule}
+        isLoading={acceptMutation.isPending}
+        onClose={() => setAcceptingSchedule(null)}
+        onConfirm={() => acceptingSchedule && acceptMutation.mutate(acceptingSchedule.id)}
+      />
     </div>
   );
 }
@@ -744,6 +761,7 @@ export default function DashboardPage() {
   const { data: statsData, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboardStats'],
     queryFn: () => dashboardApi.getStats(),
+    refetchInterval: user?.role === 'ESTABLISHMENT' ? 5000 : undefined,
   });
 
   const { data: schedulesData } = useQuery({
@@ -754,6 +772,7 @@ export default function DashboardPage() {
       return schedulesApi.getAllList();
     },
     enabled: Boolean(user),
+    refetchInterval: user?.role === 'ESTABLISHMENT' ? 5000 : undefined,
   });
 
   const { data: recordsData } = useQuery({

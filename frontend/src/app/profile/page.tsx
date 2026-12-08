@@ -26,10 +26,10 @@ import { USER_ROLE_LABELS } from '@/types';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { formatPhoneNumber } from '@/lib/formatPhoneNumber';
 
 interface ProfileFormData {
   name: string;
-  email: string;
   phoneNumber?: string;
   baseLocationAddress?: string;
   baseLocationCity?: string;
@@ -45,7 +45,6 @@ interface PasswordFormData {
 
 const profileSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(100),
-  email: z.string().email('E-mail inválido'),
   phoneNumber: z.string().optional(),
   baseLocationAddress: z.string().optional(),
   baseLocationCity: z.string().optional(),
@@ -100,15 +99,6 @@ export default function ProfilePage() {
     }
   };
 
-  // Format phone number for display
-  const formatPhone = (value: string | undefined) => {
-    if (!value) return '';
-    const clean = value.replace(/\D/g, '');
-    return clean
-      .replace(/(\d{2})(\d)/, '($1) $2')
-      .replace(/(\d{5})(\d{1,4})$/, '$1-$2');
-  };
-
   // Format CPF/CNPJ for display
   const formatCpfCnpj = (value: string | undefined, isCnpj: boolean) => {
     if (!value) return '';
@@ -130,8 +120,7 @@ export default function ProfilePage() {
     resolver: zodResolver(profileSchema),
     defaultValues: {
       name: user?.name || '',
-      email: user?.email || '',
-      phoneNumber: formatPhone(user?.phoneNumber),
+      phoneNumber: formatPhoneNumber(user?.phoneNumber),
       baseLocationAddress: user?.baseLocationAddress || '',
       baseLocationCity: user?.baseLocationCity || '',
       baseLocationState: user?.baseLocationState || '',
@@ -282,18 +271,16 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="label">E-mail *</label>
+                  <label className="label">E-mail (não editável)</label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                     <input
                       type="email"
-                      {...profileForm.register('email')}
-                      className={`input pl-10 ${profileForm.formState.errors.email ? 'input-error' : ''}`}
+                      value={user?.email || ''}
+                      readOnly
+                      className="input cursor-not-allowed bg-gray-50 pl-10"
                     />
                   </div>
-                  {profileForm.formState.errors.email && (
-                    <p className="error-message">{profileForm.formState.errors.email.message}</p>
-                  )}
                 </div>
 
                 <div>
@@ -305,12 +292,9 @@ export default function ProfilePage() {
                       className="input pl-10"
                       placeholder="(11) 99999-9999"
                       maxLength={15}
+                      inputMode="numeric"
                       onChange={(e) => {
-                        const value = e.target.value.replace(/\D/g, '');
-                        const formatted = value
-                          .replace(/(\d{2})(\d)/, '($1) $2')
-                          .replace(/(\d{5})(\d{1,4})$/, '$1-$2');
-                        profileForm.setValue('phoneNumber', formatted);
+                        profileForm.setValue('phoneNumber', formatPhoneNumber(e.target.value));
                       }}
                     />
                   </div>
