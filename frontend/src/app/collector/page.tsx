@@ -36,6 +36,7 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
 import AcceptCollectionModal from '@/components/AcceptCollectionModal';
+import { useDialog } from '@/components/DialogProvider';
 
 const CollectorMapView = dynamic(() => import('./CollectorMap'), {
   ssr: false,
@@ -56,6 +57,7 @@ export default function CollectorDashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { confirm, prompt } = useDialog();
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
   // Status filter categories for collector
@@ -272,8 +274,8 @@ export default function CollectorDashboardPage() {
   }, [refetchPoints, refetchSchedules]);
 
   // Handle schedule actions
-  const handleConfirm = (id: string) => {
-    if (confirm('Confirmar este agendamento?')) {
+  const handleConfirm = async (id: string) => {
+    if (await confirm({ title: 'Confirmar agendamento', message: 'Deseja confirmar este agendamento?' })) {
       confirmMutation.mutate(id);
     }
   };
@@ -282,26 +284,36 @@ export default function CollectorDashboardPage() {
     setAcceptingSchedule(schedule);
   };
 
-  const handleStart = (id: string) => {
-    if (confirm('Iniciar esta coleta?')) {
+  const handleStart = async (id: string) => {
+    if (await confirm({ title: 'Iniciar coleta', message: 'Deseja iniciar esta coleta?', confirmLabel: 'Iniciar coleta' })) {
       startMutation.mutate(id);
     }
   };
 
-  const handleArrive = (id: string) => {
-    if (confirm('Confirmar que você chegou ao ponto de coleta?')) {
+  const handleArrive = async (id: string) => {
+    if (await confirm({ title: 'Confirmar chegada', message: 'Confirma que você chegou ao ponto de coleta?', confirmLabel: 'Confirmar chegada' })) {
       arriveMutation.mutate(id);
     }
   };
 
-  const handleComplete = (id: string) => {
-    if (confirm('Finalizar esta coleta? Você será redirecionado para registrar o volume coletado e detalhes.')) {
+  const handleComplete = async (id: string) => {
+    if (await confirm({
+      title: 'Finalizar coleta',
+      message: 'Você será redirecionado para registrar o volume coletado e os detalhes da coleta.',
+      confirmLabel: 'Continuar',
+    })) {
       router.push(`/collector/complete/${id}`);
     }
   };
 
-  const handleCancel = (id: string) => {
-    const reason = prompt('Motivo do cancelamento:');
+  const handleCancel = async (id: string) => {
+    const reason = await prompt({
+      title: 'Cancelar agendamento',
+      message: 'Informe o motivo do cancelamento.',
+      placeholder: 'Motivo do cancelamento',
+      confirmLabel: 'Cancelar agendamento',
+      destructive: true,
+    });
     if (reason) {
       cancelMutation.mutate({ id, reason });
     }

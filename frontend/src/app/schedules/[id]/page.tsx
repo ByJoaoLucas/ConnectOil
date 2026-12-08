@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useDialog } from '@/components/DialogProvider';
 import { schedulesApi, recordsApi, collectionPointsApi, usersApi } from '@/lib/api';
 import { CollectionSchedule, CollectionRecord, CollectionPoint, User as UserType } from '@/types';
 import toast from 'react-hot-toast';
@@ -72,6 +73,7 @@ export default function ScheduleDetailPage() {
   const params = useParams();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { confirm, prompt } = useDialog();
   const { user } = useAuth();
   const isEstablishment = user?.role === 'ESTABLISHMENT';
   const isCollector = user?.role === 'COLLECTOR';
@@ -187,14 +189,17 @@ export default function ScheduleDetailPage() {
     updateMutation.mutate({ id, data });
   };
 
-  const handleDelete = () => {
-    if (confirm('Tem certeza que deseja excluir este agendamento?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async () => {
+    if (await confirm({
+      title: 'Excluir agendamento',
+      message: 'Tem certeza que deseja excluir este agendamento?',
+      confirmLabel: 'Excluir agendamento',
+      destructive: true,
+    })) deleteMutation.mutate(id);
   };
 
-  const handleConfirm = () => {
-    if (confirm('Confirmar este agendamento?')) {
+  const handleConfirm = async () => {
+    if (await confirm({ title: 'Confirmar agendamento', message: 'Deseja confirmar este agendamento?' })) {
       confirmMutation.mutate(id);
     }
   };
@@ -203,15 +208,21 @@ export default function ScheduleDetailPage() {
     setIsAcceptModalOpen(true);
   };
 
-  const handleStart = () => {
-    if (confirm('Iniciar este agendamento?')) {
+  const handleStart = async () => {
+    if (await confirm({ title: 'Iniciar agendamento', message: 'Deseja iniciar este agendamento?', confirmLabel: 'Iniciar' })) {
       startMutation.mutate(id);
     }
   };
 
 
-  const handleCancel = () => {
-    const reason = prompt('Motivo do cancelamento:');
+  const handleCancel = async () => {
+    const reason = await prompt({
+      title: 'Cancelar agendamento',
+      message: 'Informe o motivo do cancelamento.',
+      placeholder: 'Motivo do cancelamento',
+      confirmLabel: 'Cancelar agendamento',
+      destructive: true,
+    });
     if (reason) {
       cancelMutation.mutate({ id, reason });
     }

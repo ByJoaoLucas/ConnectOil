@@ -237,14 +237,30 @@
     padding: 0 !important;
     background: white !important;
     color: #111827 !important;
+    box-sizing: border-box !important;
   }
 
-  .report-print-area .card {
+  .report-print-area * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .report-print-area .card,
+  .report-print-area .report-print-chart {
     break-inside: avoid;
     box-shadow: none !important;
   }
 
-  .report-print-header {
+  .report-print-header,
+  .report-print-logo {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .report-print-area img {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }

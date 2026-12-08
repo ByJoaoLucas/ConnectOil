@@ -23,6 +23,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatPhoneNumber } from '@/lib/formatPhoneNumber';
+import { useDialog } from '@/components/DialogProvider';
 
 interface CollectionPointFormData {
   name: string;
@@ -141,6 +142,7 @@ export default function CollectionPointsPage() {
   const [locationCandidate, setLocationCandidate] = useState<LocationCandidate | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const queryClient = useQueryClient();
+  const { confirm } = useDialog();
 
   const pointsQueryKey = isEstablishment ? ['collectionPoints', 'my'] : ['collectionPoints'];
 
@@ -261,10 +263,14 @@ export default function CollectionPointsPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este ponto de coleta?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async (id: string) => {
+    const confirmed = await confirm({
+      title: 'Excluir ponto de coleta',
+      message: 'Tem certeza que deseja excluir este ponto de coleta?',
+      confirmLabel: 'Excluir ponto',
+      destructive: true,
+    });
+    if (confirmed) deleteMutation.mutate(id);
   };
 
   const openCreateModal = () => {

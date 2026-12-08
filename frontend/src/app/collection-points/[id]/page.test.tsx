@@ -2,6 +2,14 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import CollectionPointDetailPage from './page';
 
+jest.mock('@/components/DialogProvider', () => ({
+  useDialog: () => ({
+    confirm: jest.fn().mockResolvedValue(true),
+    prompt: jest.fn().mockResolvedValue(null),
+    alert: jest.fn(),
+  }),
+}));
+
 const pushMock = jest.fn();
 const backMock = jest.fn();
 
@@ -40,6 +48,23 @@ jest.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => {
     if (queryKey[0] === 'collectionPoint') {
       return { data: pointData, isLoading: pointLoading, error: pointError };
+    }
+    if (queryKey[0] === 'collectionPointRecords') {
+      return {
+        data: {
+          data: {
+            content: [{
+              id: 'record-1',
+              collectionDate: '2026-11-20T10:00:00',
+              collectorName: 'João',
+              volumeCollectedLiters: 25,
+              oilType: 'vegetal',
+              verifiedByManager: true,
+            }],
+          },
+        },
+        isLoading: false,
+      };
     }
     return { data: { data: [] }, isLoading: false };
   },
@@ -93,6 +118,7 @@ describe('CollectionPointDetailPage', () => {
     expect(screen.getByText('Posto Central')).toBeInTheDocument();
     expect(screen.getByText('Rua A, 100')).toBeInTheDocument();
     expect(screen.getByText('João Pessoa/PB')).toBeInTheDocument();
+    expect(screen.getByText('vegetal')).toBeInTheDocument();
   });
 
   it('renders the loading state', () => {

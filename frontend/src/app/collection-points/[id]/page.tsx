@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { useDialog } from '@/components/DialogProvider';
 
 // Helper para parsear data YYYY-MM-DD como data local (evita bug de fuso UTC)
 function parseLocalDate(dateString: string): Date {
@@ -82,6 +83,7 @@ export default function CollectionPointDetailPage() {
   const params = useParams();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { confirm } = useDialog();
   const id = params?.id as string;
 
   const { data: pointData, isLoading: pointLoading, error: pointError } = useQuery({
@@ -104,7 +106,9 @@ export default function CollectionPointDetailPage() {
 
   const point = pointData?.data;
   const schedules: CollectionSchedule[] = schedulesData?.data || [];
-  const records: CollectionRecord[] = recordsData?.data || [];
+  const records: CollectionRecord[] = Array.isArray(recordsData?.data?.content)
+    ? recordsData.data.content
+    : [];
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => collectionPointsApi.delete(id),
@@ -118,10 +122,14 @@ export default function CollectionPointDetailPage() {
     },
   });
 
-  const handleDelete = () => {
-    if (confirm('Tem certeza que deseja excluir este ponto de coleta? Esta ação não pode ser desfeita.')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async () => {
+    const confirmed = await confirm({
+      title: 'Excluir ponto de coleta',
+      message: 'Tem certeza que deseja excluir este ponto de coleta? Esta ação não pode ser desfeita.',
+      confirmLabel: 'Excluir ponto',
+      destructive: true,
+    });
+    if (confirmed) deleteMutation.mutate(id);
   };
 
   if (!id) {

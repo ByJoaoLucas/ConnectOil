@@ -127,31 +127,8 @@ export default function CollectionCompletePage() {
       toast.success('Coleta registrada e enviada para confirmação do estabelecimento.');
     },
     onError: (error: any) => {
-      // Debug completo do erro
-      console.error('=== ERRO COMPLETO ===');
-      console.error('error:', error);
-      console.error('error.response:', error.response);
-      console.error('error.response?.data:', error.response?.data);
-      console.error('error.response?.status:', error.response?.status);
-      console.error('error.message:', error.message);
-      console.error('error.config:', error.config);
-
-      const validationErrors = error.response?.data?.validationErrors;
       const errorMessage = error.response?.data?.message;
-      const errorCode = error.response?.data?.errorCode;
-
-      if (validationErrors) {
-        const messages = Object.entries(validationErrors).map(([field, msg]) => `${field}: ${msg}`).join('; ');
-        toast.error(`Erro de validação: ${messages}`);
-        console.error('Validation errors:', validationErrors);
-      } else if (errorMessage) {
-        toast.error(errorMessage);
-      } else if (error.response?.data) {
-        // Se tem response.data mas não tem message, mostra o objeto
-        toast.error(JSON.stringify(error.response.data));
-      } else {
-        toast.error('Erro ao registrar coleta');
-      }
+      toast.error(errorMessage || 'Não foi possível registrar a coleta. Confira os dados informados e tente novamente.');
     },
   });
 

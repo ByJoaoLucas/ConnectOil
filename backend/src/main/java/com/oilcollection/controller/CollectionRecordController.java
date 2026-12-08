@@ -4,7 +4,10 @@ import com.oilcollection.dto.CollectionRecordDTO;
 import com.oilcollection.dto.CollectorPerformanceDTO;
 import com.oilcollection.dto.DailyVolumeDTO;
 import com.oilcollection.dto.OilTypeVolumeDTO;
+import com.oilcollection.exception.ResourceNotFoundException;
+import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.User;
+import com.oilcollection.repository.CollectionPointRepository;
 import com.oilcollection.service.CollectionRecordService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,6 +35,7 @@ import java.util.UUID;
 public class CollectionRecordController {
 
     private final CollectionRecordService recordService;
+    private final CollectionPointRepository pointRepository;
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR')")
@@ -56,11 +60,20 @@ public class CollectionRecordController {
     }
 
     @GetMapping("/point/{pointId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COLLECTOR', 'ESTABLISHMENT')")
     @Operation(summary = "Get records by collection point")
     public ResponseEntity<Page<CollectionRecordDTO>> getRecordsByPoint(
             @PathVariable UUID pointId,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal User currentUser) {
+        if (currentUser.getRole() == User.UserRole.ESTABLISHMENT) {
+            CollectionPoint point = pointRepository.findById(pointId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Collection Point", "id", pointId));
+            if (point.getEstablishment() == null
+                    || !point.getEstablishment().getId().equals(currentUser.getId())) {
+                throw new AccessDeniedException("Estabelecimentos só podem consultar registros dos próprios pontos");
+            }
+        }
         return ResponseEntity.ok(recordService.getRecordsByPoint(pointId, pageable));
     }
 

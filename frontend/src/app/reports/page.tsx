@@ -235,8 +235,8 @@ export default function ReportsPage() {
         <header className="report-print-header rounded-xl border-l-4 border-yellow-400 bg-green-800 p-5 text-white sm:p-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white p-2">
-                <BrandLogo className="h-full w-full object-contain" />
+              <div className="report-print-logo flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-green-900 p-2">
+                <BrandLogo className="h-full w-full object-contain" priority />
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-green-100">ConnectOil · Relatórios</p>

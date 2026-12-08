@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import CollectorDashboardPage from './page';
 
 const mockUseQuery = jest.fn();
@@ -7,6 +7,8 @@ const mockAcceptSchedule = jest.fn();
 const mockArriveSchedule = jest.fn();
 const mockMutationFn = jest.fn();
 const mockRouterPush = jest.fn();
+const mockDialogConfirm = jest.fn().mockResolvedValue(true);
+const mockDialogPrompt = jest.fn().mockResolvedValue('Motivo de teste');
 const mockCollectorUser = {
   id: 'collector-1',
   name: 'Coletor',
@@ -44,6 +46,10 @@ jest.mock('@/contexts/AuthContext', () => ({
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockRouterPush }),
+}));
+
+jest.mock('@/components/DialogProvider', () => ({
+  useDialog: () => ({ confirm: mockDialogConfirm, prompt: mockDialogPrompt, alert: jest.fn() }),
 }));
 
 jest.mock('react-hot-toast', () => ({
@@ -123,7 +129,7 @@ describe('CollectorDashboardPage', () => {
     expect(mockUseQuery.mock.calls[0][0].refetchInterval).toBe(3000);
   });
 
-  it('lets the collector mark arrival before completing a collection', () => {
+  it('lets the collector mark arrival before completing a collection', async () => {
     mockUseQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
       if (queryKey[0] === 'collectorSchedules') {
         return {
@@ -139,7 +145,11 @@ describe('CollectorDashboardPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /cheguei/i }));
 
-    expect(window.confirm).toHaveBeenCalledWith('Confirmar que você chegou ao ponto de coleta?');
+    await waitFor(() => expect(mockDialogConfirm).toHaveBeenCalledWith({
+      title: 'Confirmar chegada',
+      message: 'Confirma que você chegou ao ponto de coleta?',
+      confirmLabel: 'Confirmar chegada',
+    }));
     expect(mockArriveSchedule).toHaveBeenCalledWith('schedule-1');
     expect(screen.queryByRole('button', { name: /concluir/i })).not.toBeInTheDocument();
   });

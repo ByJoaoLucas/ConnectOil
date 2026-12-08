@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { useDialog } from '@/components/DialogProvider';
 
 // Helper para parsear data YYYY-MM-DD como data local (evita bug de fuso UTC)
 function parseLocalDate(dateString: string): Date {
@@ -174,6 +175,7 @@ export default function SchedulesPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [acceptingSchedule, setAcceptingSchedule] = useState<CollectionSchedule | null>(null);
   const queryClient = useQueryClient();
+  const { confirm } = useDialog();
 
   // Query keys based on role
   const schedulesQueryKey = isEstablishment
@@ -352,14 +354,17 @@ export default function SchedulesPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este agendamento?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async (id: string) => {
+    if (await confirm({
+      title: 'Excluir agendamento',
+      message: 'Tem certeza que deseja excluir este agendamento?',
+      confirmLabel: 'Excluir agendamento',
+      destructive: true,
+    })) deleteMutation.mutate(id);
   };
 
-  const handleConfirm = (id: string) => {
-    if (confirm('Confirmar este agendamento?')) {
+  const handleConfirm = async (id: string) => {
+    if (await confirm({ title: 'Confirmar agendamento', message: 'Deseja confirmar este agendamento?' })) {
       confirmMutation.mutate(id);
     }
   };
@@ -368,14 +373,14 @@ export default function SchedulesPage() {
     setAcceptingSchedule(schedule);
   };
 
-  const handleStart = (id: string) => {
-    if (confirm('Iniciar este agendamento?')) {
+  const handleStart = async (id: string) => {
+    if (await confirm({ title: 'Iniciar agendamento', message: 'Deseja iniciar este agendamento?', confirmLabel: 'Iniciar' })) {
       startMutation.mutate(id);
     }
   };
 
-  const handleComplete = (id: string) => {
-    if (confirm('Marcar como concluído?')) {
+  const handleComplete = async (id: string) => {
+    if (await confirm({ title: 'Concluir agendamento', message: 'Deseja marcar este agendamento como concluído?', confirmLabel: 'Marcar como concluído' })) {
       completeMutation.mutate(id);
     }
   };

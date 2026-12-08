@@ -21,6 +21,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { useDialog } from '@/components/DialogProvider';
 
 interface ProductFormData {
   name: string;
@@ -56,6 +57,7 @@ export default function ProductsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const queryClient = useQueryClient();
+  const { confirm } = useDialog();
 
   const { data: productsData, isLoading } = useQuery({
     queryKey: ['products'],
@@ -143,10 +145,14 @@ export default function ProductsPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este produto?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async (id: string) => {
+    const confirmed = await confirm({
+      title: 'Excluir produto',
+      message: 'Tem certeza que deseja excluir este produto?',
+      confirmLabel: 'Excluir produto',
+      destructive: true,
+    });
+    if (confirmed) deleteMutation.mutate(id);
   };
 
   const handleStockAdjust = (product: Product, change: number) => {

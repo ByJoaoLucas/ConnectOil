@@ -2,6 +2,14 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SchedulesPage from './page';
 
+jest.mock('@/components/DialogProvider', () => ({
+  useDialog: () => ({
+    confirm: jest.fn().mockResolvedValue(true),
+    prompt: jest.fn().mockResolvedValue(null),
+    alert: jest.fn(),
+  }),
+}));
+
 jest.mock('@tanstack/react-query', () => ({
   useQuery: jest.fn(({ queryKey }: { queryKey: string[] }) => {
     // Default mock for ADMIN/COLLECTOR roles

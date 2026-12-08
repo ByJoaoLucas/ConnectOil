@@ -2,6 +2,14 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import CollectionPointsPage from './page';
 
+jest.mock('@/components/DialogProvider', () => ({
+  useDialog: () => ({
+    confirm: jest.fn().mockResolvedValue(true),
+    prompt: jest.fn().mockResolvedValue(null),
+    alert: jest.fn(),
+  }),
+}));
+
 const invalidateMock = jest.fn();
 const mockMutationOptions: Array<any> = [];
 const mockMutateFns: Array<jest.Mock> = [];
