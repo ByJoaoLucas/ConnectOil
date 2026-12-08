@@ -148,8 +148,15 @@ class EndpointAuthorizationTest {
                 {
                   "name": "Ponto Teste",
                   "address": "Rua Teste, 123",
+                  "neighborhood": "Centro",
                   "city": "São Paulo",
-                  "state": "SP"
+                  "state": "SP",
+                  "zipCode": "01000-000",
+                  "capacityLiters": 1000,
+                  "contactName": "Contato Teste",
+                  "contactPhone": "11999999999",
+                  "operatingHours": "{}",
+                  "acceptedOilTypes": "[]"
                 }
                 """;
 
@@ -166,8 +173,15 @@ class EndpointAuthorizationTest {
                 {
                   "name": "Ponto Atualizado",
                   "address": "Rua Teste, 123",
+                  "neighborhood": "Centro",
                   "city": "São Paulo",
-                  "state": "SP"
+                  "state": "SP",
+                  "zipCode": "01000-000",
+                  "capacityLiters": 1000,
+                  "contactName": "Contato Teste",
+                  "contactPhone": "11999999999",
+                  "operatingHours": "{}",
+                  "acceptedOilTypes": "[]"
                 }
                 """;
 
