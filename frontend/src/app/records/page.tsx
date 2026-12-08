@@ -109,6 +109,8 @@ function StatsCard({ title, value, icon, color, bgColor, extra }: {
 export default function RecordsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
+  const isCollector = user?.role === 'COLLECTOR';
+  const isEstablishment = user?.role === 'ESTABLISHMENT';
   const [search, setSearch] = useState('');
   const [pointFilter, setPointFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
@@ -120,17 +122,57 @@ export default function RecordsPage() {
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1); // 1-12
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
 
-  const { data: recordsData, isLoading: recordsLoading } = useQuery({
-    queryKey: ['records'],
-    queryFn: () => recordsApi.getAllList(),
+  // Query keys and API based on role
+  const recordsQueryKey = isEstablishment ? ['records', 'establishment'] : ['records'];
+
+  // Fetch confirmed/historical records for ESTABLISHMENT (last 24 months)
+  const { data: historyData, isLoading: historyLoading } = useQuery({
+    queryKey: isEstablishment ? ['records', 'establishment', 'history'] : ['records'],
+    queryFn: () => {
+      if (isEstablishment) {
+        const end = new Date();
+        const start = new Date();
+        start.setMonth(start.getMonth() - 24);
+        return recordsApi.getEstablishmentHistory(
+          start.toISOString(),
+          end.toISOString()
+        );
+      }
+      return recordsApi.getAllList();
+    },
   });
+
+  // Fetch pending confirmation records for ESTABLISHMENT (no date filter needed)
+  // NOTE: Backend sets confirmationCode=null for security, so we track these separately
+  const { data: pendingData, isLoading: pendingLoading } = useQuery({
+    queryKey: ['records', 'establishment', 'pending'],
+    queryFn: () => recordsApi.getPendingEstablishmentConfirmations(),
+    enabled: isEstablishment,
+  });
+
+  const isLoading = isEstablishment ? (historyLoading || pendingLoading) : historyLoading;
+
+  // Combine records from both sources for ESTABLISHMENT
+  // - pendingRecords: awaiting confirmation (backend sets confirmationCode=null for security)
+  // - historyRecords: all records in date range (both confirmed and unconfirmed)
+  // We deduplicate by ID, preferring history records (which have confirmationCode)
+  // But we mark pending records as awaiting confirmation via a Set of IDs
+  const historyRecords: CollectionRecord[] = historyData?.data || [];
+  const pendingRecords: CollectionRecord[] = pendingData?.data || [];
+  const pendingRecordIds = new Set(pendingRecords.map((r: CollectionRecord) => r.id));
+
+  const allRecords = isEstablishment
+    ? [...historyRecords, ...pendingRecords].filter(
+        (record, index, self) => index === self.findIndex((r) => r.id === record.id)
+      )
+    : historyRecords;
 
   const { data: pointsData } = useQuery({
     queryKey: ['collectionPoints'],
     queryFn: () => collectionPointsApi.getAllList(),
   });
 
-  const records = recordsData?.data || [];
+  const records = allRecords;
   const points = pointsData?.data || [];
 
   // Status types for records
@@ -143,7 +185,7 @@ export default function RecordsPage() {
   // Reset pagination when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, pointFilter, dateFilter, statusFilter]);
+  }, [search, pointFilter, dateFilter, statusFilter, isEstablishment]);
 
   // Helper to determine record status based on record fields
   // Records don't have direct schedule status, we infer from record fields
@@ -151,6 +193,11 @@ export default function RecordsPage() {
     // Confirmed: verified by manager, confirmed by establishment, or schedule completed
     if (record.verifiedByManager || record.establishmentConfirmed || record.scheduleCompleted) {
       return 'CONFIRMED';
+    }
+    // Awaiting confirmation: record is from pending confirmations endpoint
+    // (backend sets confirmationCode=null for security, so we track via pendingRecordIds)
+    if (pendingRecordIds.has(record.id)) {
+      return 'AWAITING_CONFIRMATION';
     }
     // Awaiting confirmation: has confirmationCode but not yet confirmed/verified
     if (record.confirmationCode && !record.establishmentConfirmed && !record.scheduleCompleted && !record.verifiedByManager) {
@@ -198,7 +245,7 @@ export default function RecordsPage() {
 
   // Render content based on state
   const renderContent = () => {
-    if (recordsLoading) {
+    if (isLoading) {
       return (
         <div className="flex items-center justify-center h-64">
           <div className="spinner w-8 h-8"></div>
@@ -302,7 +349,7 @@ export default function RecordsPage() {
                 <Eye className="mr-2 h-4 w-4" aria-hidden="true" />
                 Detalhes
               </Link>
-              {!record.establishmentConfirmed && !record.scheduleCompleted && !record.confirmationCode && (
+              {!record.establishmentConfirmed && !record.scheduleCompleted && !record.confirmationCode && !isEstablishment && (
                 <button type="button" onClick={() => handleEdit(record)} className="btn-outline min-h-11 flex-1 text-sm sm:flex-none">
                   <Edit className="mr-2 h-4 w-4" aria-hidden="true" />
                   Editar
@@ -504,6 +551,7 @@ export default function RecordsPage() {
         </div>
       )}
 
+      
       <div className="card">
         <div className="card-body">
           <div className="flex flex-col sm:flex-row gap-4">
@@ -517,21 +565,23 @@ export default function RecordsPage() {
                 className="input pl-10"
               />
             </div>
-            <div className="relative">
-              <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <select
-                value={pointFilter}
-                onChange={(e) => setPointFilter(e.target.value)}
-                className="input pl-10 pr-10 appearance-none"
-              >
-                <option value="">Todos os pontos</option>
-                {points.map((point: CollectionPoint) => (
-                  <option key={point.id} value={point.id}>
-                    {point.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!isEstablishment && (
+              <div className="relative">
+                <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <select
+                  value={pointFilter}
+                  onChange={(e) => setPointFilter(e.target.value)}
+                  className="input pl-10 pr-10 appearance-none"
+                >
+                  <option value="">Todos os pontos</option>
+                  {points.map((point: CollectionPoint) => (
+                    <option key={point.id} value={point.id}>
+                      {point.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="relative">
               <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input

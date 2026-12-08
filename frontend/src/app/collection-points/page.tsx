@@ -281,16 +281,20 @@ export default function CollectionPointsPage() {
     },
   });
 
-  const handleInactivate = (id: string) => {
-    if (confirm('Tem certeza que deseja inativar este ponto de coleta? Ele não poderá receber novos agendamentos até ser reativado.')) {
-      inactivateMutation.mutate(id);
-    }
+  const handleInactivate = async (id: string) => {
+    const confirmed = await confirm({
+      title: 'Inativar ponto de coleta',
+      message: 'Tem certeza que deseja inativar este ponto de coleta? Ele não poderá receber novos agendamentos até ser reativado.',
+    });
+    if (confirmed) inactivateMutation.mutate(id);
   };
 
-  const handleActivate = (id: string) => {
-    if (confirm('Tem certeza que deseja reativar este ponto de coleta?')) {
-      activateMutation.mutate(id);
-    }
+  const handleActivate = async (id: string) => {
+    const confirmed = await confirm({
+      title: 'Reativar ponto de coleta',
+      message: 'Tem certeza que deseja reativar este ponto de coleta?',
+    });
+    if (confirmed) activateMutation.mutate(id);
   };
 
   const handleSubmit = (data: CollectionPointFormData) => {
@@ -481,13 +485,15 @@ export default function CollectionPointsPage() {
                         </div>
                       </dl>
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
-                        <Link
-                          href={`/collection-points/${point.id}`}
-                          className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
-                        >
-                          <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Detalhes
-                        </Link>
+                        {!isEstablishment && (
+                          <Link
+                            href={`/collection-points/${point.id}`}
+                            className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                          >
+                            <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Detalhes
+                          </Link>
+                        )}
                         {!isEstablishment || point.status !== 'PENDING_APPROVAL' ? (
                           <button
                             type="button"

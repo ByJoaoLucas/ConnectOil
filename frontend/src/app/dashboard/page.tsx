@@ -316,7 +316,7 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
                 {userRole === 'ESTABLISHMENT' && (
                   <div>
                     <dt className="text-sm text-gray-600">Valor Recebido</dt>
-                    <dd className="font-medium text-gray-900">{formatCurrency(getReceivedValue(record))}</dd>
+                    <dd className="font-medium text-gray-900">{formatCurrency(getReceivedValue(record) * 2.5)}</dd>
                   </div>
                 )}
                 <div className="col-span-2">

@@ -357,6 +357,46 @@ export default function ProfilePage() {
                   </>
                 )}
 
+                {user?.role === 'ESTABLISHMENT' && (
+                  <>
+                    <div className="md:col-span-2">
+                      <label className="label">Endereço do Estabelecimento</label>
+                      <div className="relative">
+                        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                        <input
+                          value={user?.establishmentAddress || 'Não informado'}
+                          className="input pl-10 bg-gray-50 cursor-not-allowed"
+                          readOnly
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="label">Cidade</label>
+                      <input
+                        value={user?.establishmentCity || 'Não informado'}
+                        className="input bg-gray-50 cursor-not-allowed"
+                        readOnly
+                      />
+                    </div>
+                    <div>
+                      <label className="label">Estado (UF)</label>
+                      <input
+                        value={user?.establishmentState || 'Não informado'}
+                        className="input bg-gray-50 cursor-not-allowed"
+                        readOnly
+                      />
+                    </div>
+                    <div>
+                      <label className="label">CEP</label>
+                      <input
+                        value={user?.establishmentZipCode || 'Não informado'}
+                        className="input bg-gray-50 cursor-not-allowed"
+                        readOnly
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div>
                   <label className="label">{user?.role === 'ESTABLISHMENT' ? 'CNPJ' : 'CPF'}</label>
                   <div className="relative">

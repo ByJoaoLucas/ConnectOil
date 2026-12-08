@@ -34,7 +34,7 @@ const navigation = [
   { name: 'Minhas Coletas', href: '/collections', icon: Droplet, roles: ['COLLECTOR'] },
   { name: 'Pontos de Coleta', href: '/collection-points', icon: MapPin, roles: ['ADMIN', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Agendamentos', href: '/schedules', icon: Calendar, roles: ['ADMIN', 'ESTABLISHMENT'] },
-  { name: 'Registros', href: '/records', icon: Package, roles: ['ADMIN', 'COLLECTOR'] },
+  { name: 'Registros', href: '/records', icon: Package, roles: ['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'] },
   { name: 'Confirmar coletas', href: '/records/confirmations', icon: Check, roles: ['ESTABLISHMENT'] },
   { name: 'Meu Perfil', href: '/profile', icon: User, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Relatórios', href: '/reports', icon: BarChart3, roles: ['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'] },
