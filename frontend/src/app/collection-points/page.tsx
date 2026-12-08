@@ -281,14 +281,21 @@ export default function CollectionPointsPage() {
     },
   });
 
-  const handleInactivate = (id: string) => {
-    if (confirm('Tem certeza que deseja inativar este ponto de coleta? Ele não poderá receber novos agendamentos até ser reativado.')) {
+  const handleInactivate = async (id: string) => {
+    if (await confirm({
+      title: 'Inativar ponto de coleta',
+      message: 'Tem certeza que deseja inativar este ponto de coleta? Ele não poderá receber novos agendamentos até ser reativado.',
+      destructive: true,
+    })) {
       inactivateMutation.mutate(id);
     }
   };
 
-  const handleActivate = (id: string) => {
-    if (confirm('Tem certeza que deseja reativar este ponto de coleta?')) {
+  const handleActivate = async (id: string) => {
+    if (await confirm({
+      title: 'Reativar ponto de coleta',
+      message: 'Tem certeza que deseja reativar este ponto de coleta?',
+    })) {
       activateMutation.mutate(id);
     }
   };
