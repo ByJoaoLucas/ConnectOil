@@ -84,6 +84,15 @@ public class CollectionScheduleDTO {
 
     private LocalDateTime updatedAt;
 
+    // Collection point address details (for collector dashboard)
+    private String collectionPointAddress;
+    private String collectionPointNeighborhood;
+    private String collectionPointCity;
+    private String collectionPointState;
+    private BigDecimal collectionPointLatitude;
+    private BigDecimal collectionPointLongitude;
+    private Double distanceKm;
+
     // US06 - Exchange items
     private java.util.List<ExchangeItemDTO> exchangeItems;
 
@@ -99,6 +108,14 @@ public class CollectionScheduleDTO {
             if (schedule.getCollectionPoint().getEstablishment() != null) {
                 dto.setCollectionPointEstablishmentId(schedule.getCollectionPoint().getEstablishment().getId());
             }
+
+            // Collection point address details
+            dto.setCollectionPointAddress(schedule.getCollectionPoint().getAddress());
+            dto.setCollectionPointNeighborhood(schedule.getCollectionPoint().getNeighborhood());
+            dto.setCollectionPointCity(schedule.getCollectionPoint().getCity());
+            dto.setCollectionPointState(schedule.getCollectionPoint().getState());
+            dto.setCollectionPointLatitude(schedule.getCollectionPoint().getLatitude());
+            dto.setCollectionPointLongitude(schedule.getCollectionPoint().getLongitude());
         }
         if (schedule.getCollector() != null) {
             dto.setCollectorId(schedule.getCollector().getId());

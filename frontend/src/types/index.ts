@@ -111,6 +111,9 @@ export interface CollectionSchedule {
   collectionPointNeighborhood?: string;
   collectionPointCity?: string;
   collectionPointState?: string;
+  collectionPointLatitude?: number;
+  collectionPointLongitude?: number;
+  distanceKm?: number;
   collectorName?: string;
   scheduledDate: string;
   startTime: string;
@@ -177,6 +180,11 @@ export interface CollectionRecord {
   scheduleCompleted?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  // Collection point address details (for collector dashboard)
+  collectionPointAddress?: string;
+  collectionPointNeighborhood?: string;
+  collectionPointCity?: string;
+  collectionPointState?: string;
   isHighQuality: boolean;
   hasContamination: boolean;
 }
@@ -256,6 +264,15 @@ export interface CollectorPerformanceDTO {
   totalCollections: number;
   totalVolume: number;
   averageQuality: number;
+}
+
+export interface CollectorDashboardStatsDTO {
+  totalCollections: number;
+  monthlyCollections: number;
+  totalVolume: number;
+  monthlyVolume: number;
+  availableCollections: number;
+  recentCompletedCollections: CollectionRecord[];
 }
 
 export interface OilTypeVolumeDTO {

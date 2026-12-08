@@ -1,5 +1,8 @@
 package com.oilcollection.service;
 
+import com.oilcollection.dto.CollectorDashboardStatsDTO;
+import com.oilcollection.dto.CollectionRecordDTO;
+import com.oilcollection.dto.CollectionScheduleDTO;
 import com.oilcollection.dto.DashboardStatsDTO;
 import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.CollectionRecord;
@@ -31,6 +34,7 @@ public class DashboardService {
     private final CollectionScheduleRepository scheduleRepository;
     private final CollectionRecordRepository recordRepository;
     private final UserRepository userRepository;
+    private final CollectionProximityService proximityService;
 
     private static final String LOG_PREFIX = "[DashboardService]";
 
@@ -291,6 +295,75 @@ public class DashboardService {
                 .inProgressSchedules(inProgressSchedules)
                 .completedSchedules(completedSchedules)
                 .avgQuality(avgQuality)
+                .build();
+    }
+
+    /**
+     * Get detailed collector dashboard stats with month/year filters.
+     * Includes total/monthly collections, total/monthly volume, available collections,
+     * and 5 most recent completed collections.
+     */
+    @Transactional(readOnly = true)
+    public CollectorDashboardStatsDTO getCollectorDashboardStats(User collectorUser, int month, int year) {
+        log.debug("{} Gerando estatísticas detalhadas do dashboard para COLETOR: {} (mês: {}, ano: {})",
+                LOG_PREFIX, collectorUser.getEmail(), month, year);
+
+        // Date boundaries for the filter
+        LocalDateTime startOfMonth = LocalDate.of(year, month, 1).atStartOfDay();
+        LocalDateTime endOfMonth = startOfMonth.plusMonths(1).minusNanos(1);
+
+        // Records for this collector (all completed collections)
+        List<CollectionRecord> collectorRecords = recordRepository.findByCollector(collectorUser);
+
+        // Filter completed records (schedule status COMPLETED or establishmentConfirmed = true)
+        List<CollectionRecord> completedRecords = collectorRecords.stream()
+                .filter(r -> (r.getSchedule() != null
+                        && r.getSchedule().getStatus() == CollectionSchedule.ScheduleStatus.COMPLETED)
+                        || Boolean.TRUE.equals(r.getEstablishmentConfirmed()))
+                .toList();
+
+        // Total collections (all time)
+        long totalCollections = completedRecords.size();
+
+        // Monthly collections
+        long monthlyCollections = completedRecords.stream()
+                .filter(r -> r.getCollectionDate().isAfter(startOfMonth.minusNanos(1))
+                        && r.getCollectionDate().isBefore(endOfMonth.plusNanos(1)))
+                .count();
+
+        // Total volume (all time)
+        BigDecimal totalVolume = completedRecords.stream()
+                .map(CollectionRecord::getVolumeCollectedLiters)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Monthly volume
+        BigDecimal monthlyVolume = completedRecords.stream()
+                .filter(r -> r.getCollectionDate().isAfter(startOfMonth.minusNanos(1))
+                        && r.getCollectionDate().isBefore(endOfMonth.plusNanos(1)))
+                .map(CollectionRecord::getVolumeCollectedLiters)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Available collections: PENDING schedules without collectorId
+        List<CollectionSchedule> availableSchedules = scheduleRepository.findAvailableSchedules(CollectionSchedule.ScheduleStatus.PENDING);
+        long availableCollections = availableSchedules.size();
+
+        // 5 most recent completed collections (by collectionDate desc)
+        List<CollectionRecordDTO> recentCompletedCollections = completedRecords.stream()
+                .sorted((r1, r2) -> r2.getCollectionDate().compareTo(r1.getCollectionDate()))
+                .limit(5)
+                .map(CollectionRecordDTO::fromEntity)
+                .toList();
+
+        log.debug("{} Dashboard COLETOR detalhado - totalCollections={}, monthlyCollections={}, totalVolume={}, monthlyVolume={}, availableCollections={}, recentCompleted={}",
+                LOG_PREFIX, totalCollections, monthlyCollections, totalVolume, monthlyVolume, availableCollections, recentCompletedCollections.size());
+
+        return CollectorDashboardStatsDTO.builder()
+                .totalCollections(totalCollections)
+                .monthlyCollections(monthlyCollections)
+                .totalVolume(totalVolume)
+                .monthlyVolume(monthlyVolume)
+                .availableCollections(availableCollections)
+                .recentCompletedCollections(recentCompletedCollections)
                 .build();
     }
 
