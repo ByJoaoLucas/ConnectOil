@@ -133,8 +133,11 @@ public class UserService {
 
         String oldValues = toJson(user);
 
-        if (!user.getEmail().equals(request.getEmail()) && userRepository.existsByEmail(request.getEmail())) {
-            log.warn("{} Tentativa de atualizar usuário para email já existente: {}", LOG_PREFIX, request.getEmail());
+        String requestedEmail = request.getEmail() == null ? null : request.getEmail().trim();
+        boolean emailChanged = requestedEmail != null && !requestedEmail.isBlank()
+                && !requestedEmail.equalsIgnoreCase(user.getEmail());
+        if (emailChanged && userRepository.existsByEmailIgnoreCaseAndIdNot(requestedEmail, user.getId())) {
+            log.warn("{} Tentativa de atualizar usuário para email já existente: {}", LOG_PREFIX, requestedEmail);
             throw new BusinessException("Email já cadastrado", "EMAIL_ALREADY_EXISTS");
         }
 
@@ -153,7 +156,9 @@ public class UserService {
         }
 
         user.setName(request.getName());
-        user.setEmail(request.getEmail());
+        if (emailChanged) {
+            user.setEmail(requestedEmail);
+        }
         user.setCpf(request.getCpf());
         user.setCnpj(request.getCnpj());
         user.setPhoneNumber(request.getPhoneNumber());
@@ -193,13 +198,18 @@ public class UserService {
         User user = userRepository.findById(updatedBy.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", updatedBy.getId()));
 
-        if (!user.getEmail().equals(request.getEmail()) && userRepository.existsByEmail(request.getEmail())) {
+        String requestedEmail = request.getEmail() == null ? null : request.getEmail().trim();
+        boolean emailChanged = requestedEmail != null && !requestedEmail.isBlank()
+                && !requestedEmail.equalsIgnoreCase(user.getEmail());
+        if (emailChanged && userRepository.existsByEmailIgnoreCaseAndIdNot(requestedEmail, user.getId())) {
             throw new BusinessException("Email já cadastrado", "EMAIL_ALREADY_EXISTS");
         }
 
         String oldValues = toJson(user);
         user.setName(request.getName());
-        user.setEmail(request.getEmail());
+        if (emailChanged) {
+            user.setEmail(requestedEmail);
+        }
         user.setPhoneNumber(request.getPhoneNumber());
 
         if (user.getRole() == User.UserRole.COLLECTOR) {

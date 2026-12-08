@@ -25,6 +25,7 @@ import { ptBR } from 'date-fns/locale';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { useDialog } from '@/components/DialogProvider';
 
 interface IncidentFormData {
   collectionPointId: string;
@@ -58,6 +59,7 @@ export default function IncidentsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingIncident, setEditingIncident] = useState<Incident | null>(null);
   const queryClient = useQueryClient();
+  const { confirm, prompt } = useDialog();
 
   const { data: incidentsData, isLoading: incidentsLoading } = useQuery({
     queryKey: ['incidents'],
@@ -147,14 +149,23 @@ export default function IncidentsPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este incidente?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async (id: string) => {
+    const confirmed = await confirm({
+      title: 'Excluir incidente',
+      message: 'Tem certeza que deseja excluir este incidente?',
+      confirmLabel: 'Excluir incidente',
+      destructive: true,
+    });
+    if (confirmed) deleteMutation.mutate(id);
   };
 
-  const handleResolve = (incident: Incident) => {
-    const notes = prompt('Observações da resolução:');
+  const handleResolve = async (incident: Incident) => {
+    const notes = await prompt({
+      title: 'Resolver incidente',
+      message: 'Adicione observações sobre a resolução (opcional).',
+      placeholder: 'Observações da resolução',
+      confirmLabel: 'Resolver incidente',
+    });
     if (notes !== null) {
       resolveMutation.mutate({ id: incident.id, resolutionNotes: notes || 'Resolvido sem observações' });
     }

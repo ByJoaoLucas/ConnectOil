@@ -119,6 +119,7 @@ class CollectionScheduleServiceTest {
                 .id(testCollectorId)
                 .name("Coletor Teste")
                 .email("collector@test.com")
+                .phoneNumber("(11) 99999-9999")
                 .cpf("12345678901")
                 .role(User.UserRole.COLLECTOR)
                 .isActive(true)
@@ -251,48 +252,11 @@ class CollectionScheduleServiceTest {
     }
 
     @Test
-    void createSchedule_Collector_AssignsScheduleToSelfWithoutCollectorId() {
-        createRequest.setCollectorId(null);
-        establishmentPoint.setCollector(null);
-        // pointRepository and scheduleRepository already mocked in setUp
-
-        CollectionScheduleDTO result = scheduleService.createSchedule(
-                createRequest, collectorUser, "127.0.0.1", "test-agent"
-        );
-
-        assertEquals(collectorUser.getId(), result.getCollectorId());
-        assertEquals(CollectionSchedule.ScheduleStatus.PENDING, result.getStatus());
-        verify(scheduleRepository).save(any());
-    }
-
-    @Test
-    void createSchedule_Collector_CannotAssignScheduleToAnotherCollector() {
-        createRequest.setCollectorId(UUID.randomUUID()); // Different collector ID
-        // pointRepository already mocked in setUp
-
+    void createSchedule_Collector_IsRejected() {
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> scheduleService.createSchedule(createRequest, collectorUser, "127.0.0.1", "test-agent"));
 
         assertEquals("UNAUTHORIZED_ACTION", exception.getErrorCode());
-        verify(scheduleRepository, never()).save(any());
-    }
-
-    @Test
-    void createSchedule_Collector_CannotSchedulePointAssignedToAnotherCollector() {
-        User otherCollector = User.builder()
-                .id(UUID.fromString("88888888-8888-8888-8888-888888888888"))
-                .name("Outro Coletor")
-                .email("other-collector@test.com")
-                .role(User.UserRole.COLLECTOR)
-                .isActive(true)
-                .build();
-        establishmentPoint.setCollector(otherCollector);
-        // pointRepository already mocked in setUp
-
-        BusinessException exception = assertThrows(BusinessException.class,
-                () -> scheduleService.createSchedule(createRequest, collectorUser, "127.0.0.1", "test-agent"));
-
-        assertEquals("POINT_ASSIGNED_TO_OTHER", exception.getErrorCode());
         verify(scheduleRepository, never()).save(any());
     }
 

@@ -24,6 +24,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
+import { formatPhoneNumber } from '@/lib/formatPhoneNumber';
+import { useDialog } from '@/components/DialogProvider';
 
 interface CollectionPointFormData {
   name: string;
@@ -73,7 +75,7 @@ const pointSchema = z.object({
       .string()
       .min(1, 'Telefone do contato é obrigatório')
       .refine(
-          (val) => !val || val.replace(/\D/g, '').length === 0 || /^[1-9]\d{9,14}$/.test(val.replace(/\D/g, '')),
+          (val) => !val || !val.replace(/\D/g, '') || /^\d{10,11}$/.test(val.replace(/\D/g, '')),
           'Telefone inválido (informe DDD + número, ex: (00) 00000-0000)'
       ),
   contactEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
@@ -144,15 +146,6 @@ const buildDefaultSchedule = (): ScheduleMap => ({
   domingo: { enabled: false, open: '08:00', close: '12:00' },
 });
 
-const formatPhoneMask = (raw?: string): string => {
-  if (!raw) return '';
-  const digits = raw.replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
-};
-
 export default function CollectionPointsPage() {
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
@@ -179,6 +172,7 @@ export default function CollectionPointsPage() {
   const [locationCandidate, setLocationCandidate] = useState<LocationCandidate | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const queryClient = useQueryClient();
+  const { confirm } = useDialog();
 
   const pointsQueryKey = isEstablishment ? ['collectionPoints', 'my'] : ['collectionPoints'];
 
@@ -333,10 +327,14 @@ export default function CollectionPointsPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este ponto de coleta?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async (id: string) => {
+    const confirmed = await confirm({
+      title: 'Excluir ponto de coleta',
+      message: 'Tem certeza que deseja excluir este ponto de coleta?',
+      confirmLabel: 'Excluir ponto',
+      destructive: true,
+    });
+    if (confirmed) deleteMutation.mutate(id);
   };
 
   const openCreateModal = () => {
@@ -690,7 +688,7 @@ function CollectionPointForm({
         zipCode: initialData.zipCode || '',
         capacityLiters: initialData.capacityLiters ?? undefined,
         contactName: initialData.contactName || '',
-        contactPhone: formatPhoneMask(initialData.contactPhone),
+        contactPhone: formatPhoneNumber(initialData.contactPhone),
         contactEmail: initialData.contactEmail || '',
         operatingHours: initialData.operatingHours || '',
         acceptedOilTypes: initialData.acceptedOilTypes || '',
@@ -886,8 +884,9 @@ function CollectionPointForm({
                 className={`input ${errors.contactPhone ? 'input-error' : ''}`}
                 placeholder="(00) 00000-0000"
                 maxLength={15}
+                inputMode="numeric"
                 onChange={(e) => {
-                  setValue('contactPhone', formatPhoneMask(e.target.value), { shouldValidate: true });
+                  setValue('contactPhone', formatPhoneNumber(e.target.value), { shouldValidate: true });
                 }}
             />
             {errors.contactPhone && <p className="error-message">{errors.contactPhone.message}</p>}

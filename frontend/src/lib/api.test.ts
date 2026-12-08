@@ -2,6 +2,7 @@ import axios from 'axios';
 import {
   api,
   getApiBaseUrl,
+  getPortugueseApiError,
   notificationsApi,
   refreshAccessTokenRequest,
   systemConfigApi,
@@ -25,6 +26,38 @@ describe('API client configuration', () => {
     }
 
     jest.restoreAllMocks();
+  });
+
+  describe('mensagens seguras de erro da API', () => {
+    it('explica os campos de validação sem repetir a mensagem recebida do servidor', () => {
+      const message = getPortugueseApiError(400, {
+        message: 'Invalid request parameters',
+        validationErrors: {
+          cpf: 'CPF must contain exactly 11 digits',
+          phoneNumber: 'Invalid phone number format',
+        },
+      });
+
+      expect(message).toContain('CPF');
+      expect(message).toContain('Telefone');
+      expect(message).toContain('11 dígitos');
+      expect(message).not.toContain('Invalid');
+    });
+
+    it('não expõe mensagens internas nem dados da resposta em erros genéricos', () => {
+      const message = getPortugueseApiError(500, {
+        message: 'Database failed for user secret@example.com',
+        internalId: 'private-id',
+      });
+
+      expect(message).toContain('temporariamente indisponível');
+      expect(message).not.toContain('secret@example.com');
+      expect(message).not.toContain('private-id');
+    });
+
+    it('explica a falta de permissão em português', () => {
+      expect(getPortugueseApiError(403, {})).toContain('não tem permissão');
+    });
   });
 
   it('uses NEXT_PUBLIC_API_URL in the browser without duplicating /api', () => {

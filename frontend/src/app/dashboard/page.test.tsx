@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, act, within } from '@testing-library/react';
 import DashboardPage from './page';
 
 // Use fake timers to control current date (November 2026)
@@ -671,9 +671,11 @@ describe('DashboardPage', () => {
       render(<DashboardPage />);
 
       const acceptButton = screen.getByRole('button', { name: /aceitar coleta/i });
-      // Mock confirm to return true
-      global.confirm = jest.fn(() => true);
       fireEvent.click(acceptButton);
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        'Aceitar esta coleta? Você será atribuído como coletor responsável.',
+      );
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /aceitar coleta/i }));
 
       const { schedulesApi } = require('@/lib/api');
       await waitFor(() => {

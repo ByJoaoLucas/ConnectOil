@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { useDialog } from '@/components/DialogProvider';
 
 // Helper para parsear data YYYY-MM-DD como data local (evita bug de fuso UTC)
 function parseLocalDate(dateString: string): Date {
@@ -39,6 +40,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
+import AcceptCollectionModal from '@/components/AcceptCollectionModal';
 
 interface ScheduleFormData {
   collectionPointId: string;
@@ -171,7 +173,9 @@ export default function SchedulesPage() {
   const [preselectedCollectionPointId, setPreselectedCollectionPointId] = useState('');
   const [cancelScheduleId, setCancelScheduleId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [acceptingSchedule, setAcceptingSchedule] = useState<CollectionSchedule | null>(null);
   const queryClient = useQueryClient();
+  const { confirm } = useDialog();
 
   // Query keys based on role
   const schedulesQueryKey = isEstablishment
@@ -188,6 +192,7 @@ export default function SchedulesPage() {
       if (isCollector) return schedulesApi.getMySchedules();
       return schedulesApi.getAllList();
     },
+    refetchInterval: isEstablishment ? 5000 : undefined,
   });
 
   const { data: pointsData } = useQuery({
@@ -292,6 +297,7 @@ export default function SchedulesPage() {
   const acceptMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.accept(id),
     onSuccess: () => {
+      setAcceptingSchedule(null);
       queryClient.invalidateQueries({ queryKey: schedulesQueryKey });
       toast.success('Coleta aceita com sucesso!');
     },
@@ -357,32 +363,33 @@ export default function SchedulesPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este agendamento?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async (id: string) => {
+    if (await confirm({
+      title: 'Excluir agendamento',
+      message: 'Tem certeza que deseja excluir este agendamento?',
+      confirmLabel: 'Excluir agendamento',
+      destructive: true,
+    })) deleteMutation.mutate(id);
   };
 
-  const handleConfirm = (id: string) => {
-    if (confirm('Confirmar este agendamento?')) {
+  const handleConfirm = async (id: string) => {
+    if (await confirm({ title: 'Confirmar agendamento', message: 'Deseja confirmar este agendamento?' })) {
       confirmMutation.mutate(id);
     }
   };
 
-  const handleAccept = (id: string) => {
-    if (confirm('Aceitar esta coleta? Você será atribuído como coletor responsável.')) {
-      acceptMutation.mutate(id);
-    }
+  const handleAccept = (schedule: CollectionSchedule) => {
+    setAcceptingSchedule(schedule);
   };
 
-  const handleStart = (id: string) => {
-    if (confirm('Iniciar este agendamento?')) {
+  const handleStart = async (id: string) => {
+    if (await confirm({ title: 'Iniciar agendamento', message: 'Deseja iniciar este agendamento?', confirmLabel: 'Iniciar' })) {
       startMutation.mutate(id);
     }
   };
 
-  const handleComplete = (id: string) => {
-    if (confirm('Marcar como concluído?')) {
+  const handleComplete = async (id: string) => {
+    if (await confirm({ title: 'Concluir agendamento', message: 'Deseja marcar este agendamento como concluído?', confirmLabel: 'Marcar como concluído' })) {
       completeMutation.mutate(id);
     }
   };
@@ -525,20 +532,38 @@ export default function SchedulesPage() {
               {filteredSchedules.map((schedule: CollectionSchedule) => (
                 <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
                   <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                    <h2 className="min-w-0 break-words text-lg font-semibold text-gray-900">
-                      {schedule.collectionPointName}
-                    </h2>
+                    <div className="min-w-0">
+                      <h2 className="break-words text-lg font-semibold text-gray-900">
+                        {schedule.collectionPointName}
+                      </h2>
+                      <p className="mt-1 break-words text-sm text-gray-500">
+                        {[schedule.collectionPointAddress, schedule.collectionPointNeighborhood,
+                          [schedule.collectionPointCity, schedule.collectionPointState].filter(Boolean).join('/')].filter(Boolean).join(', ')}
+                      </p>
+                    </div>
                     <span className={`badge shrink-0 ${SCHEDULE_STATUS_COLORS[schedule.status as ScheduleStatus]}`}>
                       {SCHEDULE_STATUS_LABELS[schedule.status as ScheduleStatus]}
                     </span>
                   </div>
                   <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
-                    {!isEstablishment && (
-                      <div className="col-span-2 sm:col-span-1">
-                        <dt className="text-gray-600">Coletor</dt>
-                        <dd className="break-words font-medium text-gray-900">{schedule.collectorName || 'Não atribuído'}</dd>
-                      </div>
-                    )}
+                    <div className="col-span-2 sm:col-span-1">
+                      <dt className="text-gray-600">Coletor</dt>
+                      <dd className="break-words font-medium text-gray-900">{schedule.collectorName || 'Não atribuído'}</dd>
+                      {schedule.collectorEmail && (
+                        <dd className="break-all text-sm text-gray-600">
+                          <a href={`mailto:${schedule.collectorEmail}`} className="hover:text-primary-700">
+                            {schedule.collectorEmail}
+                          </a>
+                        </dd>
+                      )}
+                      {schedule.collectorPhoneNumber && (
+                        <dd className="text-sm text-gray-600">
+                          <a href={`tel:${schedule.collectorPhoneNumber.replace(/\D/g, '')}`} className="hover:text-primary-700">
+                            {schedule.collectorPhoneNumber}
+                          </a>
+                        </dd>
+                      )}
+                    </div>
                     <div>
                       <dt className="text-gray-600">Data</dt>
                       <dd className="font-medium text-gray-900">
@@ -600,7 +625,7 @@ export default function SchedulesPage() {
                               (
                                 <button
                                   type="button"
-                                  onClick={() => handleAccept(schedule.id)}
+                                  onClick={() => handleAccept(schedule)}
                                   className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
                                   title="Aceitar Coleta"
                                 >
@@ -790,6 +815,12 @@ export default function SchedulesPage() {
           </div>
         </div>
       )}
+      <AcceptCollectionModal
+        schedule={acceptingSchedule}
+        isLoading={acceptMutation.isPending}
+        onClose={() => setAcceptingSchedule(null)}
+        onConfirm={() => acceptingSchedule && acceptMutation.mutate(acceptingSchedule.id)}
+      />
     </div>
   );
 }

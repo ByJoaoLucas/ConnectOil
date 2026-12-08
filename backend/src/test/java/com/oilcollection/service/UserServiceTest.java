@@ -240,6 +240,22 @@ class UserServiceTest {
     }
 
     @Test
+    void updateOwnProfile_WithoutEmailKeepsExistingEmail() {
+        testUser.setRole(User.UserRole.ESTABLISHMENT);
+        ProfileUpdateDTO request = new ProfileUpdateDTO();
+        request.setName("Nome atualizado");
+        request.setPhoneNumber("83999999999");
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(userRepository.save(testUser)).thenReturn(testUser);
+
+        UserDTO result = userService.updateOwnProfile(request, testUser, "127.0.0.1", "test-agent");
+
+        assertEquals("test@example.com", result.getEmail());
+        assertEquals("Nome atualizado", result.getName());
+        verify(userRepository, never()).existsByEmailIgnoreCaseAndIdNot(anyString(), any(UUID.class));
+    }
+
+    @Test
     void updateOwnProfile_RequiresConfirmationForApproximateBaseLocation() {
         ProfileUpdateDTO request = new ProfileUpdateDTO();
         request.setName("Coletor Atualizado");
@@ -464,7 +480,7 @@ class UserServiceTest {
         updateRequest.setEmail("updated@example.com");
         updateRequest.setCpf("99999999999");
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(false);
         when(userRepository.existsByCpf(updateRequest.getCpf())).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -484,7 +500,7 @@ class UserServiceTest {
         updateRequest.setCpf("99999999999");
         updateRequest.setPassword("newPassword123");
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(false);
         when(userRepository.existsByCpf(updateRequest.getCpf())).thenReturn(false);
         when(passwordEncoder.encode(updateRequest.getPassword())).thenReturn("newEncodedPassword");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -507,9 +523,22 @@ class UserServiceTest {
     }
 
     @Test
+    void updateUser_EmailUnchangedIgnoringCase_DoesNotCheckUniquenessOrRewriteEmail() {
+        updateRequest.setEmail("TEST@EXAMPLE.COM");
+        updateRequest.setCpf(testUser.getCpf());
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(userRepository.save(testUser)).thenReturn(testUser);
+
+        UserDTO result = userService.updateUser(testUser.getId(), updateRequest, adminUser, "127.0.0.1", "test-agent");
+
+        assertEquals("test@example.com", result.getEmail());
+        verify(userRepository, never()).existsByEmailIgnoreCaseAndIdNot(anyString(), any(UUID.class));
+    }
+
+    @Test
     void updateUser_EmailAlreadyExists_ThrowsException() {
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(true);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(true);
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> userService.updateUser(testUser.getId(), updateRequest, adminUser, "127.0.0.1", "test-agent"));
@@ -522,7 +551,7 @@ class UserServiceTest {
         // Use different CPF to trigger the uniqueness check
         updateRequest.setCpf("99999999999");
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(false);
         when(userRepository.existsByCpf(updateRequest.getCpf())).thenReturn(true);
 
         BusinessException exception = assertThrows(BusinessException.class,
@@ -539,7 +568,7 @@ class UserServiceTest {
         testUser.setCnpj("99999999000199");
 
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(false);
         when(userRepository.existsByCnpj(updateRequest.getCnpj())).thenReturn(true);
 
         BusinessException exception = assertThrows(BusinessException.class,
@@ -558,7 +587,7 @@ class UserServiceTest {
         updateRequest.setCnpj("12345678000199");
 
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         UserDTO result = userService.updateUser(testUser.getId(), updateRequest, adminUser,
@@ -579,7 +608,7 @@ class UserServiceTest {
         updateRequest.setCnpj("   ");
 
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         UserDTO result = userService.updateUser(testUser.getId(), updateRequest, adminUser,
@@ -706,7 +735,7 @@ class UserServiceTest {
     void updateUser_RoleChange_Success() {
         updateRequest.setRole(User.UserRole.ESTABLISHMENT);
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(userRepository.existsByEmail(updateRequest.getEmail())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot(updateRequest.getEmail(), testUser.getId())).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         UserDTO result = userService.updateUser(testUser.getId(), updateRequest, adminUser, "127.0.0.1", "test-agent");

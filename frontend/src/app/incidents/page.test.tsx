@@ -2,6 +2,14 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import IncidentsPage from './page';
 
+jest.mock('@/components/DialogProvider', () => ({
+  useDialog: () => ({
+    confirm: jest.fn().mockResolvedValue(true),
+    prompt: jest.fn().mockResolvedValue(null),
+    alert: jest.fn(),
+  }),
+}));
+
 jest.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => {
     if (queryKey[0] === 'incidents') {

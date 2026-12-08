@@ -27,6 +27,7 @@ function AuthConsumer() {
       <span data-testid="loading">{String(auth.isLoading)}</span>
       <span data-testid="authenticated">{String(auth.isAuthenticated)}</span>
       <span data-testid="user">{auth.user?.name || 'none'}</span>
+      <span data-testid="role">{auth.user?.role || 'none'}</span>
       <button onClick={() => auth.login('maria@example.com', 'Senha123')}>login</button>
       <button onClick={() => auth.register({
         name: 'Maria',
@@ -117,15 +118,19 @@ describe('AuthProvider', () => {
     localStorage.setItem('accessToken', 'stored-access');
     localStorage.setItem('refreshToken', 'stored-refresh');
     localStorage.setItem('user', JSON.stringify(testUser));
-    (api.get as jest.Mock).mockResolvedValue({ data: testUser });
+    const refreshedUser = { ...testUser, name: 'Maria Atualizada', role: 'ESTABLISHMENT' };
+    (api.get as jest.Mock).mockResolvedValue({ data: refreshedUser });
 
     renderAuth();
 
     await waitFor(() => {
       expect(screen.getByTestId('authenticated')).toHaveTextContent('true');
       expect(screen.getByTestId('loading')).toHaveTextContent('false');
+      expect(screen.getByTestId('user')).toHaveTextContent('Maria Atualizada');
+      expect(screen.getByTestId('role')).toHaveTextContent('ESTABLISHMENT');
     });
     expect(api.get).toHaveBeenCalledWith('/auth/me');
+    expect(JSON.parse(localStorage.getItem('user') || '{}')).toMatchObject(refreshedUser);
   });
 
   it('refreshes an expired session', async () => {

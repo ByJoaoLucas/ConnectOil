@@ -12,6 +12,60 @@ export const refreshAccessTokenRequest = (refreshToken: string) =>
     params: { refreshToken },
   });
 
+const VALIDATION_FIELD_MESSAGES: Record<string, string> = {
+  cpf: 'CPF: informe os 11 dígitos, sem pontos ou traço.',
+  cnpj: 'CNPJ: informe os 14 caracteres válidos.',
+  phoneNumber: 'Telefone: informe o código do país, o DDD e o número, usando apenas dígitos.',
+  email: 'E-mail: confira se o endereço foi digitado corretamente.',
+  password: 'Senha: confira os requisitos mínimos e tente novamente.',
+  name: 'Nome: informe um nome válido com pelo menos 2 caracteres.',
+  volumeCollectedLiters: 'Volume coletado: informe um valor maior que zero.',
+  collectionDate: 'Data da coleta: informe uma data e horário válidos.',
+  scheduledDate: 'Data do agendamento: selecione uma data válida.',
+  startTime: 'Horário inicial: informe um horário válido.',
+  endTime: 'Horário final: informe um horário posterior ao horário inicial.',
+};
+
+export function getPortugueseApiError(status: number, responseData: unknown): string {
+  const data = responseData && typeof responseData === 'object'
+    ? responseData as { validationErrors?: Record<string, unknown>; errorCode?: string }
+    : {};
+
+  if (data.validationErrors && typeof data.validationErrors === 'object') {
+    const details = Object.keys(data.validationErrors)
+      .map((field) => VALIDATION_FIELD_MESSAGES[field])
+      .filter((message): message is string => Boolean(message));
+    if (details.length) return `Confira os dados informados: ${details.join(' ')}`;
+    return 'Alguns dados não foram aceitos. Revise os campos obrigatórios e o formato das informações.';
+  }
+
+  if (data.errorCode === 'RECORD_COMPLETED') {
+    return 'Este registro não pode ser alterado porque a coleta já foi confirmada ou concluída.';
+  }
+
+  switch (status) {
+    case 400:
+      return 'Não foi possível processar a solicitação. Confira os dados e os requisitos desta operação e tente novamente.';
+    case 401:
+      return 'Não foi possível validar seu acesso. Entre novamente na sua conta para continuar.';
+    case 403:
+      return 'Sua conta não tem permissão para realizar esta ação. Se acredita que isso está incorreto, fale com o administrador.';
+    case 404:
+      return 'O item solicitado não foi encontrado ou não está mais disponível. Atualize a página e tente novamente.';
+    case 409:
+      return 'Esta ação não pôde ser concluída porque há um conflito com informações existentes. Revise os dados e tente novamente.';
+    case 413:
+      return 'O conteúdo enviado é maior do que o permitido. Reduza o tamanho dos arquivos ou das informações e tente novamente.';
+    case 422:
+      return 'As informações foram recebidas, mas não atendem aos requisitos desta operação. Revise os campos e tente novamente.';
+    case 429:
+      return 'Muitas solicitações foram feitas em sequência. Aguarde um momento antes de tentar novamente.';
+    default:
+      if (status >= 500) return 'O serviço está temporariamente indisponível. Tente novamente em alguns instantes.';
+      return 'Não foi possível concluir a solicitação. Verifique as informações e tente novamente.';
+  }
+}
+
 export const api = axios.create({
   baseURL: getApiBaseUrl(),
   headers: {
@@ -40,6 +94,13 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
+    if (error.response) {
+      error.response.data = {
+        ...(error.response.data && typeof error.response.data === 'object' ? error.response.data : {}),
+        message: getPortugueseApiError(error.response.status, error.response.data),
+      };
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
 
@@ -60,6 +121,12 @@ api.interceptors.response.use(
 
           return api(originalRequest);
         } catch (refreshError) {
+          if (axios.isAxiosError(refreshError) && refreshError.response) {
+            refreshError.response.data = {
+              ...(refreshError.response.data && typeof refreshError.response.data === 'object' ? refreshError.response.data : {}),
+              message: 'Sua sessão expirou. Entre novamente na sua conta para continuar.',
+            };
+          }
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('user');
@@ -266,6 +333,8 @@ export const recordsApi = {
     api.get(`/records/collector/${collectorId}/pending-verification`),
   getPendingEstablishmentConfirmations: () =>
     api.get('/records/establishment/pending-confirmation'),
+  getEstablishmentHistory: (start: string, end: string) =>
+    api.get('/records/establishment/history', { params: { start, end } }),
   confirmCollection: (id: string, confirmationCode: string) =>
     api.put(`/records/${id}/confirm`, null, { params: { confirmationCode } }),
   create: (data: any) =>

@@ -340,6 +340,44 @@ class EndpointAuthorizationTest {
     }
 
     @Test
+    @WithMockOilUser(role = User.UserRole.ADMIN)
+    void adminCanGetRecordsByPoint() throws Exception {
+        mockMvc.perform(get("/api/records/point/{pointId}", UUID.randomUUID()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
+    void establishmentCanGetRecordsForOwnPoint() throws Exception {
+        User establishment = mockUser(User.UserRole.ESTABLISHMENT);
+        CollectionPoint point = mock(CollectionPoint.class, invocation ->
+                "getEstablishment".equals(invocation.getMethod().getName())
+                        ? establishment
+                        : null);
+        when(collectionPointRepository.findById(any()))
+                .thenReturn(Optional.of(point));
+
+        mockMvc.perform(get("/api/records/point/{pointId}", UUID.randomUUID()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
+    void establishmentCannotGetRecordsForAnotherEstablishmentsPoint() throws Exception {
+        User anotherEstablishment = mockUser(User.UserRole.ESTABLISHMENT);
+        when(anotherEstablishment.getId()).thenReturn(UUID.randomUUID());
+        CollectionPoint point = mock(CollectionPoint.class, invocation ->
+                "getEstablishment".equals(invocation.getMethod().getName())
+                        ? anotherEstablishment
+                        : null);
+        when(collectionPointRepository.findById(any()))
+                .thenReturn(Optional.of(point));
+
+        mockMvc.perform(get("/api/records/point/{pointId}", UUID.randomUUID()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanGetSchedulesByDate() throws Exception {
         mockMvc.perform(get("/api/schedules/date/{date}", "2025-12-31"))

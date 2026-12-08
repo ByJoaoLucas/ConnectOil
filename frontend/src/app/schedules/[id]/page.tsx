@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useDialog } from '@/components/DialogProvider';
 import { schedulesApi, recordsApi, collectionPointsApi, usersApi } from '@/lib/api';
 import { CollectionSchedule, CollectionRecord, CollectionPoint, User as UserType } from '@/types';
 import toast from 'react-hot-toast';
@@ -46,6 +47,7 @@ import { SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import AcceptCollectionModal from '@/components/AcceptCollectionModal';
 
 interface ScheduleFormData {
   collectionPointId: string;
@@ -71,12 +73,14 @@ export default function ScheduleDetailPage() {
   const params = useParams();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { confirm, prompt } = useDialog();
   const { user } = useAuth();
   const isEstablishment = user?.role === 'ESTABLISHMENT';
   const isCollector = user?.role === 'COLLECTOR';
   const isAdmin = user?.role === 'ADMIN';
   const id = params?.id as string;
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isAcceptModalOpen, setIsAcceptModalOpen] = useState(false);
 
   const { data: scheduleData, isLoading: scheduleLoading, error: scheduleError } = useQuery({
     queryKey: ['schedule', id],
@@ -146,6 +150,7 @@ export default function ScheduleDetailPage() {
   const acceptMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.accept(id),
     onSuccess: () => {
+      setIsAcceptModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['schedule', id] });
       queryClient.invalidateQueries({ queryKey: ['schedules'] });
       toast.success('Coleta aceita com sucesso!');
@@ -184,33 +189,40 @@ export default function ScheduleDetailPage() {
     updateMutation.mutate({ id, data });
   };
 
-  const handleDelete = () => {
-    if (confirm('Tem certeza que deseja excluir este agendamento?')) {
-      deleteMutation.mutate(id);
-    }
+  const handleDelete = async () => {
+    if (await confirm({
+      title: 'Excluir agendamento',
+      message: 'Tem certeza que deseja excluir este agendamento?',
+      confirmLabel: 'Excluir agendamento',
+      destructive: true,
+    })) deleteMutation.mutate(id);
   };
 
-  const handleConfirm = () => {
-    if (confirm('Confirmar este agendamento?')) {
+  const handleConfirm = async () => {
+    if (await confirm({ title: 'Confirmar agendamento', message: 'Deseja confirmar este agendamento?' })) {
       confirmMutation.mutate(id);
     }
   };
 
   const handleAccept = () => {
-    if (confirm('Aceitar esta coleta? Você será atribuído como coletor responsável.')) {
-      acceptMutation.mutate(id);
-    }
+    setIsAcceptModalOpen(true);
   };
 
-  const handleStart = () => {
-    if (confirm('Iniciar este agendamento?')) {
+  const handleStart = async () => {
+    if (await confirm({ title: 'Iniciar agendamento', message: 'Deseja iniciar este agendamento?', confirmLabel: 'Iniciar' })) {
       startMutation.mutate(id);
     }
   };
 
 
-  const handleCancel = () => {
-    const reason = prompt('Motivo do cancelamento:');
+  const handleCancel = async () => {
+    const reason = await prompt({
+      title: 'Cancelar agendamento',
+      message: 'Informe o motivo do cancelamento.',
+      placeholder: 'Motivo do cancelamento',
+      confirmLabel: 'Cancelar agendamento',
+      destructive: true,
+    });
     if (reason) {
       cancelMutation.mutate({ id, reason });
     }
@@ -496,6 +508,12 @@ export default function ScheduleDetailPage() {
           </div>
         </div>
       )}
+      <AcceptCollectionModal
+        schedule={isAcceptModalOpen ? schedule || null : null}
+        isLoading={acceptMutation.isPending}
+        onClose={() => setIsAcceptModalOpen(false)}
+        onConfirm={() => acceptMutation.mutate(id)}
+      />
     </div>
   );
 }

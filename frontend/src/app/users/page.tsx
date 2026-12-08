@@ -28,12 +28,14 @@ import { USER_ROLE_LABELS } from '@/types';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { formatPhoneNumber } from '@/lib/formatPhoneNumber';
+import { useDialog } from '@/components/DialogProvider';
 
 interface UserFormData {
   name: string;
   email: string;
   cpf: string;
-  phoneNumber?: string;
+  phoneNumber?: string | null;
   password?: string;
   role: UserRole;
 }
@@ -47,14 +49,31 @@ const userSchema = z.object({
   role: z.enum(['ADMIN', 'COLLECTOR', 'ESTABLISHMENT']),
 });
 
+function formatCpf(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+
+  if (digits.length > 9) {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+  }
+  if (digits.length > 6) {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  }
+  if (digits.length > 3) {
+    return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  }
+  return digits;
+}
+
 export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<UserRole | 'ALL'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserType | null>(null);
+  const [userToDelete, setUserToDelete] = useState<UserType | null>(null);
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
+  const { confirm } = useDialog();
 
   const { data: usersData, isLoading } = useQuery({
     queryKey: ['users'],
@@ -108,6 +127,7 @@ export default function UsersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success('Usuário excluído com sucesso!');
+      setUserToDelete(null);
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || 'Erro ao excluir usuário');
@@ -126,7 +146,11 @@ export default function UsersPage() {
   });
 
   const handleSubmit = (data: UserFormData) => {
-    const cleanData = { ...data };
+    const cleanData = {
+      ...data,
+      cpf: data.cpf.replace(/\D/g, ''),
+      phoneNumber: data.phoneNumber?.replace(/\D/g, '') || null,
+    };
     if (!cleanData.password) delete cleanData.password;
     if (editingUser) {
       updateMutation.mutate({ id: editingUser.id, data: cleanData });
@@ -140,22 +164,24 @@ export default function UsersPage() {
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (id === currentUser?.id) {
+  const handleDelete = (user: UserType) => {
+    if (user.id === currentUser?.id) {
       toast.error('Não é possível excluir sua própria conta.');
       return;
     }
 
-    if (confirm('Tem certeza que deseja excluir este usuário?')) {
-      deleteMutation.mutate(id);
-    }
+    setUserToDelete(user);
   };
 
   const handleToggleStatus = (user: UserType) => {
     if (!user.isActive) {
-      if (confirm('Ativar este usuário?')) {
-        activateMutation.mutate(user.id);
-      }
+      void confirm({
+        title: 'Ativar usuário',
+        message: `Deseja ativar ${user.name}?`,
+        confirmLabel: 'Ativar usuário',
+      }).then((confirmed) => {
+        if (confirmed) activateMutation.mutate(user.id);
+      });
     } else {
       toast.error('Use a exclusão para desativar permanentemente');
     }
@@ -299,7 +325,7 @@ export default function UsersPage() {
                             )}
                             {user.id !== currentUser?.id && (
                               <button
-                                onClick={() => handleDelete(user.id)}
+                                onClick={() => handleDelete(user)}
                                 className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50"
                                 title="Excluir"
                               >
@@ -344,6 +370,67 @@ export default function UsersPage() {
           </div>
         </div>
       )}
+
+      {userToDelete && (
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            if (!deleteMutation.isPending) setUserToDelete(null);
+          }}
+        >
+          <div
+            className="modal-content max-w-md"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-user-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div className="flex items-center gap-3">
+                <div className="rounded-full bg-red-100 p-2 text-red-600">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <h3 id="delete-user-title" className="text-lg font-semibold text-gray-900">
+                  Excluir usuário
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUserToDelete(null)}
+                disabled={deleteMutation.isPending}
+                className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                aria-label="Fechar confirmação"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-5 p-6">
+              <p className="text-sm text-gray-600">
+                Tem certeza que deseja excluir <span className="font-semibold text-gray-900">{userToDelete.name}</span>?
+                Esta ação não pode ser desfeita.
+              </p>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setUserToDelete(null)}
+                  disabled={deleteMutation.isPending}
+                  className="btn-secondary"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteMutation.mutate(userToDelete.id)}
+                  disabled={deleteMutation.isPending}
+                  className="btn-danger inline-flex items-center disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {deleteMutation.isPending ? 'Excluindo...' : 'Excluir usuário'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -370,12 +457,14 @@ function UserForm({
       role: 'COLLECTOR',
     },
   });
+  const cpfRegistration = register('cpf');
+  const phoneRegistration = register('phoneNumber');
 
   if (initialData) {
     setValue('name', initialData.name);
     setValue('email', initialData.email);
-    setValue('cpf', initialData.cpf || initialData.cnpj || '');
-    setValue('phoneNumber', initialData.phoneNumber || '');
+    setValue('cpf', initialData.cpf ? formatCpf(initialData.cpf) : initialData.cnpj || '');
+    setValue('phoneNumber', formatPhoneNumber(initialData.phoneNumber));
     setValue('role', initialData.role);
   }
 
@@ -396,13 +485,45 @@ function UserForm({
 
         <div>
           <label className="label">CPF *</label>
-          <input {...register('cpf')} className={`input ${errors.cpf ? 'input-error' : ''}`} placeholder="000.000.000-00" maxLength={14} />
+          <input
+            {...cpfRegistration}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              const cursorPosition = input.selectionStart ?? input.value.length;
+              const digitsBeforeCursor = input.value.slice(0, cursorPosition).replace(/\D/g, '').length;
+              input.value = formatCpf(input.value);
+              cpfRegistration.onChange(event);
+
+              let nextCursorPosition = 0;
+              let digitsFound = 0;
+              while (nextCursorPosition < input.value.length && digitsFound < digitsBeforeCursor) {
+                if (/\d/.test(input.value[nextCursorPosition])) digitsFound++;
+                nextCursorPosition++;
+              }
+              requestAnimationFrame(() => input.setSelectionRange(nextCursorPosition, nextCursorPosition));
+            }}
+            className={`input ${errors.cpf ? 'input-error' : ''}`}
+            placeholder="000.000.000-00"
+            maxLength={14}
+            inputMode="numeric"
+          />
           {errors.cpf && <p className="error-message">{errors.cpf.message}</p>}
         </div>
 
         <div>
           <label className="label">Telefone</label>
-          <input {...register('phoneNumber')} className="input" placeholder="(11) 99999-9999" />
+          <input
+            {...phoneRegistration}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              input.value = formatPhoneNumber(input.value);
+              phoneRegistration.onChange(event);
+            }}
+            className="input"
+            placeholder="(11) 99999-9999"
+            maxLength={15}
+            inputMode="numeric"
+          />
         </div>
 
         <div>

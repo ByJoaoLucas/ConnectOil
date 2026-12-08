@@ -8,6 +8,7 @@ import { USER_ROLE_LABELS } from '@/types';
 import { notificationsApi } from '@/lib/api';
 import { Notification } from '@/types';
 import { BrandLogo } from '@/components/BrandLogo';
+import { useDialog } from '@/components/DialogProvider';
 import {
   LayoutDashboard,
   MapPin,
@@ -24,17 +25,19 @@ import {
   Truck,
   Loader2,
   Trash2,
+  Droplet,
 } from 'lucide-react';
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Painel do Coletor', href: '/collector', icon: Truck, roles: ['COLLECTOR'] },
+  { name: 'Minhas Coletas', href: '/collections', icon: Droplet, roles: ['COLLECTOR'] },
   { name: 'Pontos de Coleta', href: '/collection-points', icon: MapPin, roles: ['ADMIN', 'CLIENT', 'ESTABLISHMENT'] },
   { name: 'Agendamentos', href: '/schedules', icon: Calendar, roles: ['ADMIN', 'ESTABLISHMENT'] },
   { name: 'Registros', href: '/records', icon: Package, roles: ['ADMIN', 'COLLECTOR'] },
   { name: 'Confirmar coletas', href: '/records/confirmations', icon: Check, roles: ['ESTABLISHMENT'] },
   { name: 'Meu Perfil', href: '/profile', icon: User, roles: ['ADMIN', 'COLLECTOR', 'CLIENT', 'ESTABLISHMENT'] },
-  { name: 'Relatórios', href: '/reports', icon: BarChart3, roles: ['ADMIN'] },
+  { name: 'Relatórios', href: '/reports', icon: BarChart3, roles: ['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'] },
   { name: 'Usuários', href: '/users', icon: Users, roles: ['ADMIN'] },
 ];
 
@@ -44,6 +47,7 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const { user, logout, token } = useAuth();
+  const { alert } = useDialog();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -71,8 +75,8 @@ export function Layout({ children }: LayoutProps) {
     try {
       const response = await notificationsApi.getUnreadCount();
       setUnreadCount(response.data || 0);
-    } catch (error) {
-      console.error('Erro ao buscar contagem de notificações:', error);
+    } catch {
+      console.error('Não foi possível atualizar a contagem de notificações.');
     }
   }, [user, token]);
 
@@ -83,8 +87,8 @@ export function Layout({ children }: LayoutProps) {
       const response = await notificationsApi.getMyNotifications({ size: 20 });
       const data = response.data;
       setNotifications(data.content || data || []);
-    } catch (error) {
-      console.error('Erro ao buscar notificações:', error);
+    } catch {
+      console.error('Não foi possível carregar as notificações.');
     } finally {
       setNotificationsLoading(false);
     }
@@ -95,8 +99,8 @@ export function Layout({ children }: LayoutProps) {
       await notificationsApi.markAsRead(id);
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
       setUnreadCount(prev => Math.max(0, prev - 1));
-    } catch (error) {
-      console.error('Erro ao marcar notificação como lida:', error);
+    } catch {
+      console.error('Não foi possível marcar a notificação como lida.');
     }
   };
 
@@ -105,8 +109,8 @@ export function Layout({ children }: LayoutProps) {
       await notificationsApi.markAllAsRead();
       setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
       setUnreadCount(0);
-    } catch (error) {
-      console.error('Erro ao marcar todas como lidas:', error);
+    } catch {
+      console.error('Não foi possível marcar todas as notificações como lidas.');
     }
   };
 
@@ -115,9 +119,12 @@ export function Layout({ children }: LayoutProps) {
     try {
       await notificationsApi.deleteNotification(id);
       setNotifications(prev => prev.filter(n => n.id !== id));
-    } catch (error) {
-      console.error('Erro ao excluir notificação:', error);
-      alert('Apenas notificações lidas podem ser excluídas');
+    } catch {
+      console.error('Não foi possível excluir a notificação.');
+      await alert({
+        title: 'Não foi possível excluir',
+        message: 'Apenas notificações lidas podem ser excluídas.',
+      });
     }
   };
 

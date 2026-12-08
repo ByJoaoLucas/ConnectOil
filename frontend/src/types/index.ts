@@ -118,6 +118,8 @@ export interface CollectionSchedule {
   collectionPointLongitude?: number;
   distanceKm?: number;
   collectorName?: string;
+  collectorEmail?: string;
+  collectorPhoneNumber?: string;
   scheduledDate: string;
   startTime: string;
   endTime?: string;

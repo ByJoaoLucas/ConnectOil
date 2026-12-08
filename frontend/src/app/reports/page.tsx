@@ -2,426 +2,376 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { recordsApi, collectionPointsApi, usersApi } from '@/lib/api';
-import { DailyVolumeDTO, CollectorPerformanceDTO, OilTypeVolumeDTO, CollectionPoint } from '@/types';
+import { recordsApi, schedulesApi } from '@/lib/api';
+import { CollectionRecord, CollectionSchedule, SCHEDULE_STATUS_LABELS, UserRole } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
 import {
-  BarChart,
   Bar,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
+  BarChart,
+  CartesianGrid,
   Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
 } from 'recharts';
-import { Calendar, Package, Users, TrendingUp, Download, Filter } from 'lucide-react';
-import { format, subDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import { Calendar, CheckCircle, Download, MapPinned, Package, Route } from 'lucide-react';
+import { BrandLogo } from '@/components/BrandLogo';
+import { endOfMonth, format, startOfMonth, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import toast from 'react-hot-toast';
+import { toast } from 'react-hot-toast';
 
 interface ReportFilters {
   startDate: string;
   endDate: string;
 }
 
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
+const CHART_COLORS = ['#15803d', '#eab308', '#84cc16', '#ca8a04', '#166534', '#a3e635', '#4d7c0f', '#f59e0b'];
+const ALLOWED_ROLES: UserRole[] = ['ADMIN', 'COLLECTOR', 'ESTABLISHMENT'];
+
+function toDateTime(value: string, endOfDay = false) {
+  return `${value}T${endOfDay ? '23:59:59' : '00:00:00'}`;
+}
+
+function dateKey(value?: string) {
+  return value?.slice(0, 10) || '';
+}
+
+function formatDay(value: string) {
+  return format(new Date(`${value}T12:00:00`), 'dd/MM', { locale: ptBR });
+}
+
+function getRoleName(role?: UserRole) {
+  if (role === 'ADMIN') return 'Relatório geral';
+  if (role === 'COLLECTOR') return 'Relatório do coletor';
+  return 'Relatório do estabelecimento';
+}
 
 export default function ReportsPage() {
+  const { user } = useAuth();
   const [filters, setFilters] = useState<ReportFilters>({
-    startDate: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
+    startDate: format(subDays(new Date(), 29), 'yyyy-MM-dd'),
     endDate: format(new Date(), 'yyyy-MM-dd'),
   });
-  const [activeTab, setActiveTab] = useState<'volume' | 'collectors' | 'oil-types' | 'points'>('volume');
 
-  const { data: dailyVolumeData, isLoading: volumeLoading } = useQuery({
-    queryKey: ['dailyVolumeReport', filters.startDate, filters.endDate],
-    queryFn: () => recordsApi.getDailyVolumeReport(filters.startDate, filters.endDate),
+  const recordsQuery = useQuery<CollectionRecord[]>({
+    queryKey: ['reports', 'records', user?.id, user?.role, filters.startDate, filters.endDate],
+    enabled: Boolean(user && ALLOWED_ROLES.includes(user.role)),
+    queryFn: async () => {
+      if (!user) return [];
+      const start = toDateTime(filters.startDate);
+      const end = toDateTime(filters.endDate, true);
+
+      if (user.role === 'ADMIN') {
+        return (await recordsApi.getByDateRange(start, end)).data;
+      }
+      if (user.role === 'COLLECTOR') {
+        return (await recordsApi.getByCollectorAndDateRange(user.id, start, end)).data;
+      }
+      if (user.role === 'ESTABLISHMENT') {
+        return (await recordsApi.getEstablishmentHistory(start, end)).data;
+      }
+      return [];
+    },
   });
 
-  const { data: collectorPerfData, isLoading: collectorLoading } = useQuery({
-    queryKey: ['collectorPerformanceReport', filters.startDate, filters.endDate],
-    queryFn: () => recordsApi.getCollectorPerformanceReport(filters.startDate, filters.endDate),
+  const schedulesQuery = useQuery<CollectionSchedule[]>({
+    queryKey: ['reports', 'schedules', user?.id, user?.role, filters.startDate, filters.endDate],
+    enabled: Boolean(user && ALLOWED_ROLES.includes(user.role)),
+    queryFn: async () => {
+      if (!user) return [];
+      if (user.role === 'ADMIN') {
+        const schedules = (await schedulesApi.getAllList()).data as CollectionSchedule[];
+        return schedules.filter((schedule) =>
+          schedule.scheduledDate >= filters.startDate && schedule.scheduledDate <= filters.endDate
+        );
+      }
+      if (user.role === 'COLLECTOR') {
+        return (await schedulesApi.getByCollectorAndDateRange(user.id, filters.startDate, filters.endDate)).data;
+      }
+      if (user.role === 'ESTABLISHMENT') {
+        const schedules = (await schedulesApi.getEstablishmentSchedulesList()).data as CollectionSchedule[];
+        return schedules.filter((schedule) =>
+          schedule.scheduledDate >= filters.startDate && schedule.scheduledDate <= filters.endDate
+        );
+      }
+      return [];
+    },
   });
 
-  const { data: oilTypeData, isLoading: oilTypeLoading } = useQuery({
-    queryKey: ['oilTypeVolumeReport', filters.startDate, filters.endDate],
-    queryFn: () => recordsApi.getOilTypeVolumeReport(filters.startDate, filters.endDate),
-  });
-
-  const { data: pointsData } = useQuery({
-    queryKey: ['collectionPoints'],
-    queryFn: () => collectionPointsApi.getAllList(),
-  });
-
-  const dailyVolume = dailyVolumeData?.data || [];
-  const collectorPerformance = collectorPerfData?.data || [];
-  const oilTypeVolumes = oilTypeData?.data || [];
-  const points = pointsData?.data || [];
-
-  const totalVolume = dailyVolume.reduce((sum: number, d: DailyVolumeDTO) => sum + d.totalVolume, 0);
-  const totalCollections = collectorPerformance.reduce((sum: number, c: CollectorPerformanceDTO) => sum + c.totalCollections, 0);
-  const avgQuality = collectorPerformance.length > 0
-    ? collectorPerformance.reduce((sum: number, c: CollectorPerformanceDTO) => sum + c.averageQuality, 0) / collectorPerformance.length
+  const records = recordsQuery.data || [];
+  const schedules = schedulesQuery.data || [];
+  const isLoading = recordsQuery.isLoading || schedulesQuery.isLoading;
+  const hasError = recordsQuery.isError || schedulesQuery.isError;
+  const hasData = records.length > 0 || schedules.length > 0;
+  const totalVolume = records.reduce((sum, record) => sum + (record.volumeCollectedLiters || 0), 0);
+  const completedSchedules = schedules.filter((schedule) => schedule.status === 'COMPLETED');
+  const estimatedRouteDistance = completedSchedules.reduce((sum, schedule) => sum + (schedule.distanceKm || 0), 0);
+  const ratedRecords = records.filter((record) => record.qualityRating != null);
+  const averageQuality = ratedRecords.length
+    ? ratedRecords.reduce((sum, record) => sum + (record.qualityRating || 0), 0) / ratedRecords.length
     : 0;
-  const activePoints = points.filter((p: CollectionPoint) => p.status === 'ACTIVE').length;
 
-  const handleDateChange = (field: 'startDate' | 'endDate', value: string) => {
-    setFilters(prev => ({ ...prev, [field]: value }));
-  };
+  const dailyActivity = new Map<string, { date: string; volume: number; collections: number; routes: number }>();
+  records.forEach((record) => {
+    const key = dateKey(record.collectionDate);
+    if (!key) return;
+    const item = dailyActivity.get(key) || { date: key, volume: 0, collections: 0, routes: 0 };
+    item.volume += record.volumeCollectedLiters || 0;
+    item.collections += 1;
+    dailyActivity.set(key, item);
+  });
+  completedSchedules.forEach((schedule) => {
+    const key = dateKey(schedule.completedAt || schedule.scheduledDate);
+    if (!key) return;
+    const item = dailyActivity.get(key) || { date: key, volume: 0, collections: 0, routes: 0 };
+    item.routes += 1;
+    dailyActivity.set(key, item);
+  });
+  const dailyData = Array.from(dailyActivity.values()).sort((a, b) => a.date.localeCompare(b.date));
 
-  const handleExport = (type: string) => {
-    toast.success(`Exportando relatório de ${type}... (implementar backend)`);
+  const scheduleStatusCounts = schedules.reduce<Record<string, number>>((counts, schedule) => {
+    const label = SCHEDULE_STATUS_LABELS[schedule.status] || schedule.status;
+    counts[label] = (counts[label] || 0) + 1;
+    return counts;
+  }, {});
+  const scheduleStatusData = Object.entries(scheduleStatusCounts).map(([name, value]) => ({ name, value }));
+
+  const changeDateRange = (startDate: string, endDate: string) => setFilters({ startDate, endDate });
+
+  const handleExportPdf = () => {
+    if (isLoading || hasError) {
+      toast.error('Aguarde o carregamento dos dados antes de gerar o PDF.');
+      return;
+    }
+
+    const previousTitle = document.title;
+    document.title = `ConnectOil-${user?.role || 'relatorio'}-${filters.startDate}-${filters.endDate}`;
+    const restoreTitle = () => {
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
+    window.print();
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="report-no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="page-title">Relatórios</h1>
-          <p className="page-subtitle">Análises e métricas do sistema de coleta</p>
+          <p className="page-subtitle">Acompanhe coletas, agendamentos e trajetos no período selecionado</p>
         </div>
-        <div className="flex items-center space-x-2">
-          <Download className="w-5 h-5 text-gray-400" />
-          <select
-            value={activeTab}
-            onChange={(e) => setActiveTab(e.target.value as typeof activeTab)}
-            className="input w-auto"
-          >
-            <option value="volume">Volume Diário</option>
-            <option value="collectors">Desempenho Coletores</option>
-            <option value="oil-types">Tipos de Óleo</option>
-            <option value="points">Pontos de Coleta</option>
-          </select>
+        <div className="sm:text-right">
+          <button onClick={handleExportPdf} disabled={isLoading || hasError} className="btn-primary">
+            <Download className="mr-2 h-4 w-4" />
+            Gerar PDF
+          </button>
+          <p className="mt-1 text-xs text-gray-500">Na impressão, escolha “Salvar como PDF”.</p>
         </div>
       </div>
 
-      <div className="card">
+      <div className="report-no-print card">
         <div className="card-body">
-          <div className="flex flex-col sm:flex-row gap-4 items-end">
-            <div className="flex-1">
-              <label className="label">Data Inicial</label>
-              <input
-                type="date"
-                value={filters.startDate}
-                onChange={(e) => handleDateChange('startDate', e.target.value)}
-                className="input"
-                max={filters.endDate}
-              />
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-end">
+            <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="report-start-date">Data inicial</label>
+                <input
+                  id="report-start-date"
+                  type="date"
+                  value={filters.startDate}
+                  max={filters.endDate}
+                  onChange={(event) => {
+                    if (event.target.value) changeDateRange(event.target.value, filters.endDate);
+                  }}
+                  className="input"
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor="report-end-date">Data final</label>
+                <input
+                  id="report-end-date"
+                  type="date"
+                  value={filters.endDate}
+                  min={filters.startDate}
+                  max={format(new Date(), 'yyyy-MM-dd')}
+                  onChange={(event) => {
+                    if (event.target.value) changeDateRange(filters.startDate, event.target.value);
+                  }}
+                  className="input"
+                />
+              </div>
             </div>
-            <div className="flex-1">
-              <label className="label">Data Final</label>
-              <input
-                type="date"
-                value={filters.endDate}
-                onChange={(e) => handleDateChange('endDate', e.target.value)}
-                className="input"
-                min={filters.startDate}
-                max={format(new Date(), 'yyyy-MM-dd')}
-              />
-            </div>
-            <div className="flex space-x-2">
+            <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => setFilters({
-                  startDate: format(subDays(new Date(), 7), 'yyyy-MM-dd'),
-                  endDate: format(new Date(), 'yyyy-MM-dd'),
-                })}
+                onClick={() => changeDateRange(format(subDays(new Date(), 6), 'yyyy-MM-dd'), format(new Date(), 'yyyy-MM-dd'))}
                 className="btn-outline text-sm"
               >
-                Últimos 7 dias
+                7 dias
               </button>
               <button
-                onClick={() => setFilters({
-                  startDate: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-                  endDate: format(new Date(), 'yyyy-MM-dd'),
-                })}
+                onClick={() => changeDateRange(format(subDays(new Date(), 29), 'yyyy-MM-dd'), format(new Date(), 'yyyy-MM-dd'))}
                 className="btn-outline text-sm"
               >
-                Últimos 30 dias
+                30 dias
               </button>
               <button
-                onClick={() => setFilters({
-                  startDate: format(startOfMonth(new Date()), 'yyyy-MM-dd'),
-                  endDate: format(endOfMonth(new Date()), 'yyyy-MM-dd'),
-                })}
+                onClick={() => changeDateRange(format(startOfMonth(new Date()), 'yyyy-MM-dd'), format(endOfMonth(new Date()), 'yyyy-MM-dd'))}
                 className="btn-outline text-sm"
               >
                 Este mês
               </button>
-              <button
-                onClick={() => setFilters({
-                  startDate: format(startOfMonth(subMonths(new Date(), 1)), 'yyyy-MM-dd'),
-                  endDate: format(endOfMonth(subMonths(new Date(), 1)), 'yyyy-MM-dd'),
-                })}
-                className="btn-outline text-sm"
-              >
-                Mês passado
-              </button>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Volume Total"
-          value={`${totalVolume.toLocaleString('pt-BR')} L`}
-          icon={<Package className="w-6 h-6" />}
-          color="text-primary-600"
-          bgColor="bg-primary-100"
-        />
-        <StatCard
-          title="Total de Coletas"
-          value={totalCollections}
-          icon={<Calendar className="w-6 h-6" />}
-          color="text-green-600"
-          bgColor="bg-green-100"
-        />
-        <StatCard
-          title="Qualidade Média"
-          value={avgQuality.toFixed(1)}
-          icon={<TrendingUp className="w-6 h-6" />}
-          color="text-purple-600"
-          bgColor="bg-purple-100"
-        />
-        <StatCard
-          title="Pontos Ativos"
-          value={activePoints}
-          icon={<Users className="w-6 h-6" />}
-          color="text-blue-600"
-          bgColor="bg-blue-100"
-        />
-      </div>
+      <section className="report-print-area space-y-6">
+        <header className="report-print-header rounded-xl border-l-4 border-yellow-400 bg-green-800 p-5 text-white sm:p-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="report-print-logo flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-green-900 p-2">
+                <BrandLogo className="h-full w-full object-contain" priority />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-green-100">ConnectOil · Relatórios</p>
+                <h2 className="mt-1 break-words text-2xl font-bold">{getRoleName(user?.role)}</h2>
+                <p className="mt-1 text-sm text-green-100">Resumo de coletas, agendamentos e trajetos</p>
+              </div>
+            </div>
+            <div className="grid gap-3 border-t border-white/20 pt-4 text-sm sm:min-w-64 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0 sm:text-right">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-green-100">Responsável</p>
+                <p className="mt-0.5 break-words font-semibold">{user?.name || 'Não informado'}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-green-100">Período analisado</p>
+                <p className="mt-0.5 font-semibold">
+                  {format(new Date(`${filters.startDate}T12:00:00`), 'dd/MM/yyyy', { locale: ptBR })}
+                  {' — '}
+                  {format(new Date(`${filters.endDate}T12:00:00`), 'dd/MM/yyyy', { locale: ptBR })}
+                </p>
+              </div>
+            </div>
+          </div>
+        </header>
 
-      <div className="card">
-        <div className="card-header flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-900">
-            {activeTab === 'volume' && 'Volume Diário Coletado'}
-            {activeTab === 'collectors' && 'Desempenho dos Coletores'}
-            {activeTab === 'oil-types' && 'Volume por Tipo de Óleo'}
-            {activeTab === 'points' && 'Volume por Ponto de Coleta'}
-          </h3>
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => handleExport(activeTab)}
-              className="btn-outline text-sm"
-            >
-              <Download className="w-4 h-4 mr-1" />
-              Exportar
-            </button>
+        {isLoading ? (
+          <div className="card">
+            <div className="flex h-64 items-center justify-center">
+              <div className="spinner h-8 w-8" />
+            </div>
           </div>
-        </div>
-        <div className="card-body">
-          {(activeTab === 'volume' && volumeLoading) ||
-          (activeTab === 'collectors' && collectorLoading) ||
-          (activeTab === 'oil-types' && oilTypeLoading) ? (
-            <div className="flex items-center justify-center h-64">
-              <div className="spinner w-8 h-8"></div>
+        ) : hasError ? (
+          <div className="card">
+            <div className="card-body py-12 text-center">
+              <p className="font-semibold text-red-700">Não foi possível carregar os dados do relatório.</p>
+              <p className="mt-2 text-sm text-gray-500">Tente novamente mais tarde. O PDF não foi gerado.</p>
             </div>
-          ) : activeTab === 'volume' ? (
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={dailyVolume}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={(value) => format(new Date(value), 'dd/MM', { locale: ptBR })}
-                  tick={{ fontSize: 12 }}
-                />
-                <YAxis tickFormatter={(value) => `${value.toLocaleString('pt-BR')} L`} tick={{ fontSize: 12 }} />
-                <Tooltip
-                  formatter={(value: number) => [`${value.toLocaleString('pt-BR')} L`, 'Volume']}
-                  labelFormatter={(value) => format(new Date(value), 'dd/MM/yyyy', { locale: ptBR })}
-                />
-                <Legend />
-                <Bar dataKey="totalVolume" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Volume (L)" />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : activeTab === 'collectors' ? (
-            <div className="space-y-6">
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={collectorPerformance} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis tickFormatter={(value) => `${value.toLocaleString('pt-BR')} L`} tick={{ fontSize: 12 }} />
-                  <YAxis
-                    type="category"
-                    dataKey="collectorName"
-                    width={120}
-                    tick={{ fontSize: 12 }}
-                  />
-                  <Tooltip
-                    formatter={(value: number, name: string) => [
-                      name === 'totalVolume' ? `${value.toLocaleString('pt-BR')} L` : value,
-                      name === 'totalVolume' ? 'Volume' : name === 'totalCollections' ? 'Coletas' : 'Qualidade',
-                    ]}
-                    labelFormatter={(value) => value}
-                  />
-                  <Legend />
-                  <Bar dataKey="totalVolume" fill="#3b82f6" radius={[0, 4, 4, 0]} name="Volume (L)" />
-                </BarChart>
-              </ResponsiveContainer>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={collectorPerformance} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis tick={{ fontSize: 12 }} />
-                  <YAxis
-                    type="category"
-                    dataKey="collectorName"
-                    width={120}
-                    tick={{ fontSize: 12 }}
-                  />
-                  <Tooltip
-                    formatter={(value: number) => [`${value.toFixed(1)}`, 'Qualidade Média']}
-                    labelFormatter={(value) => value}
-                  />
-                  <Legend />
-                  <Bar dataKey="averageQuality" fill="#10b981" radius={[0, 4, 4, 0]} name="Qualidade Média" />
-                </BarChart>
-              </ResponsiveContainer>
+          </div>
+        ) : !hasData ? (
+          <div className="card">
+            <div className="card-body py-16 text-center">
+              <Package className="mx-auto h-12 w-12 text-gray-300" />
+              <h3 className="mt-4 text-lg font-semibold text-gray-800">Nenhum dado no período</h3>
+              <p className="mt-1 text-sm text-gray-500">
+                Não há coletas ou agendamentos entre as datas selecionadas.
+              </p>
             </div>
-          ) : activeTab === 'oil-types' ? (
-            <ResponsiveContainer width="100%" height={400}>
-              <PieChart>
-                <Pie
-                  data={oilTypeVolumes}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={120}
-                  dataKey="totalVolume"
-                  nameKey="oilType"
-                  label={({ oilType, totalVolume, percent }) =>
-                    `${oilType}: ${totalVolume.toLocaleString('pt-BR')} L (${(percent * 100).toFixed(1)}%)`
-                  }
-                  labelLine={false}
-                >
-                  {oilTypeVolumes.map((_: OilTypeVolumeDTO, index: number) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(value: number) => [`${value.toLocaleString('pt-BR')} L`, 'Volume']}
-                />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          ) : activeTab === 'points' ? (
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={points.filter((p: CollectionPoint) => p.currentVolumeLiters > 0).slice(0, 20)}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11 }}
-                  interval={0}
-                />
-                <YAxis tickFormatter={(value) => `${value.toLocaleString('pt-BR')} L`} tick={{ fontSize: 12 }} />
-                <Tooltip
-                  formatter={(value: number) => [`${value.toLocaleString('pt-BR')} L`, 'Volume Atual']}
-                />
-                <Legend />
-                <Bar dataKey="currentVolumeLiters" fill="#10b981" radius={[4, 4, 0, 0]} name="Volume Atual (L)" />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="text-center py-12 text-gray-500">Selecione uma aba</div>
-          )}
-        </div>
-      </div>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+              <StatCard title="Volume coletado" value={`${totalVolume.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L`} icon={<Package className="h-6 w-6" />} color="text-green-700" bgColor="bg-green-100" />
+              <StatCard title="Coletas registradas" value={records.length} icon={<CheckCircle className="h-6 w-6" />} color="text-lime-700" bgColor="bg-lime-100" />
+              <StatCard title="Agendamentos" value={schedules.length} icon={<Calendar className="h-6 w-6" />} color="text-yellow-700" bgColor="bg-yellow-100" />
+              <StatCard title="Trajetos concluídos" value={completedSchedules.length} icon={<Route className="h-6 w-6" />} color="text-green-800" bgColor="bg-green-100" />
+              <StatCard title="Distância estimada" value={`${estimatedRouteDistance.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`} icon={<MapPinned className="h-6 w-6" />} color="text-amber-700" bgColor="bg-amber-100" />
+            </div>
 
-      {activeTab === 'collectors' && collectorPerformance.length > 0 && (
-        <div className="card">
-          <div className="card-header">
-            <h3 className="text-lg font-semibold text-gray-900">Tabela de Desempenho dos Coletores</h3>
-          </div>
-          <div className="card-body p-0">
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Coletor</th>
-                    <th>Total de Coletas</th>
-                    <th>Volume Total (L)</th>
-                    <th>Qualidade Média</th>
-                    <th>Volume por Coleta</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {collectorPerformance.map((collector: CollectorPerformanceDTO) => (
-                    <tr key={collector.collectorId}>
-                      <td className="font-medium text-gray-900">{collector.collectorName}</td>
-                      <td>{collector.totalCollections}</td>
-                      <td className="font-medium">{collector.totalVolume.toLocaleString('pt-BR')}</td>
-                      <td>
-                        <div className="flex items-center space-x-1">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <span
-                              key={star}
-                              className={`text-lg ${
-                                star <= Math.round(collector.averageQuality) ? 'text-yellow-400' : 'text-gray-300'
-                              }`}
-                            >
-                              ★
-                            </span>
-                          ))}
-                          <span className="text-sm text-gray-500 ml-1">{collector.averageQuality.toFixed(1)}</span>
-                        </div>
-                      </td>
-                      <td>{(collector.totalVolume / Math.max(collector.totalCollections, 1)).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <ChartCard title="Volume coletado por dia" subtitle="Litros registrados durante o período">
+                {records.length === 0 ? (
+                  <ChartEmptyState message="Ainda não há coletas registradas neste período." />
+                ) : (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <BarChart data={dailyData} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                      <XAxis dataKey="date" tickFormatter={formatDay} tick={{ fontSize: 12 }} />
+                      <YAxis tickFormatter={(value) => `${Number(value).toLocaleString('pt-BR')} L`} tick={{ fontSize: 12 }} />
+                      <Tooltip
+                        labelFormatter={(value) => format(new Date(`${value}T12:00:00`), 'dd/MM/yyyy', { locale: ptBR })}
+                        formatter={(value: number) => [`${value.toLocaleString('pt-BR')} L`, 'Volume']}
+                      />
+                      <Bar dataKey="volume" name="Volume" fill="#15803d" radius={[5, 5, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
 
-      {activeTab === 'oil-types' && oilTypeVolumes.length > 0 && (
-        <div className="card">
-          <div className="card-header">
-            <h3 className="text-lg font-semibold text-gray-900">Detalhamento por Tipo de Óleo</h3>
-          </div>
-          <div className="card-body p-0">
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Tipo de Óleo</th>
-                    <th>Volume Total (L)</th>
-                    <th>Percentual</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {oilTypeVolumes.map((item: OilTypeVolumeDTO, index: number) => {
-                    const total = oilTypeVolumes.reduce((sum: number, i: OilTypeVolumeDTO) => sum + i.totalVolume, 0);
-                    const percent = total > 0 ? (item.totalVolume / total) * 100 : 0;
-                    return (
-                      <tr key={index}>
-                        <td className="capitalize font-medium text-gray-900">{item.oilType}</td>
-                        <td>{item.totalVolume.toLocaleString('pt-BR')}</td>
-                        <td>
-                          <div className="flex items-center space-x-2">
-                            <div className="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
-                              <div
-                                className="h-full rounded-full"
-                                style={{ width: `${percent}%`, backgroundColor: COLORS[index % COLORS.length] }}
-                              />
-                            </div>
-                            <span className="text-sm text-gray-600">{percent.toFixed(1)}%</span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <ChartCard title="Situação dos agendamentos" subtitle="Distribuição por status">
+                {schedules.length === 0 ? (
+                  <ChartEmptyState message="Ainda não há agendamentos neste período." />
+                ) : (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <PieChart>
+                      <Pie
+                        data={scheduleStatusData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={62}
+                        outerRadius={105}
+                        paddingAngle={3}
+                        label={({ name, value }) => `${name} (${value})`}
+                      >
+                        {scheduleStatusData.map((item, index) => (
+                          <Cell key={item.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+
+              <div className="xl:col-span-2">
+                <ChartCard title="Coletas e trajetos concluídos" subtitle="Ritmo diário de operação">
+                  {dailyData.length === 0 ? (
+                    <ChartEmptyState message="Não há coletas concluídas ou trajetos no período." />
+                  ) : (
+                    <ResponsiveContainer width="100%" height={300}>
+                      <LineChart data={dailyData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                        <XAxis dataKey="date" tickFormatter={formatDay} tick={{ fontSize: 12 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                        <Tooltip
+                          labelFormatter={(value) => format(new Date(`${value}T12:00:00`), 'dd/MM/yyyy', { locale: ptBR })}
+                        />
+                        <Line type="monotone" dataKey="collections" name="Coletas" stroke="#15803d" strokeWidth={3} dot={{ r: 3, fill: '#15803d' }} />
+                        <Line type="monotone" dataKey="routes" name="Trajetos concluídos" stroke="#eab308" strokeWidth={3} dot={{ r: 3, fill: '#eab308' }} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  )}
+                  <p className="mt-3 text-xs text-gray-500">
+                    A distância considera a estimativa disponível para cada agendamento concluído.
+                    {averageQuality > 0 && ` Qualidade média das coletas avaliadas: ${averageQuality.toFixed(1)}/5.`}
+                  </p>
+                </ChartCard>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+        <footer className="report-print-footer text-xs text-gray-400">
+          Relatório ConnectOil • Gerado em {format(new Date(), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+        </footer>
+      </section>
     </div>
   );
 }
@@ -436,16 +386,40 @@ function StatCard({ title, value, icon, color, bgColor }: {
   return (
     <div className="card">
       <div className="card-body">
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-sm font-medium text-gray-500">{title}</p>
-            <p className="text-3xl font-bold text-gray-900 mt-1">{value}</p>
+            <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
           </div>
-          <div className={`p-3 rounded-xl ${bgColor}`}>
-            <div className={`${color}`}>{icon}</div>
+          <div className={`rounded-xl p-3 ${bgColor}`}>
+            <div className={color}>{icon}</div>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ChartCard({ title, subtitle, children }: {
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
+        <p className="mt-1 text-sm text-gray-500">{subtitle}</p>
+      </div>
+      <div className="card-body">{children}</div>
+    </div>
+  );
+}
+
+function ChartEmptyState({ message }: { message: string }) {
+  return (
+    <div className="flex h-[300px] items-center justify-center rounded-lg border border-dashed border-gray-200 text-center text-sm text-gray-500">
+      {message}
     </div>
   );
 }

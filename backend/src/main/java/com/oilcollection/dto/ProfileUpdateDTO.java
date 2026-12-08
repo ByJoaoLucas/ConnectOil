@@ -15,7 +15,6 @@ public class ProfileUpdateDTO {
     @Size(min = 2, max = 100)
     private String name;
 
-    @NotBlank
     @Email
     private String email;
 

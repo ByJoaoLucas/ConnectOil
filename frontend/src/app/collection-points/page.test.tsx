@@ -4,6 +4,13 @@ import CollectionPointsPage from './page';
 
 // Mock window.confirm to return true in tests
 global.confirm = jest.fn(() => true);
+jest.mock('@/components/DialogProvider', () => ({
+  useDialog: () => ({
+    confirm: jest.fn().mockResolvedValue(true),
+    prompt: jest.fn().mockResolvedValue(null),
+    alert: jest.fn(),
+  }),
+}));
 
 const invalidateMock = jest.fn();
 const mockMutationOptions: Array<any> = [];

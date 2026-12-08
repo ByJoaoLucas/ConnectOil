@@ -35,6 +35,8 @@ import {
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
+import AcceptCollectionModal from '@/components/AcceptCollectionModal';
+import { useDialog } from '@/components/DialogProvider';
 
 const CollectorMapView = dynamic(() => import('./CollectorMap'), {
   ssr: false,
@@ -55,6 +57,7 @@ export default function CollectorDashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { confirm, prompt } = useDialog();
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
   // Status filter categories for collector
@@ -65,6 +68,7 @@ export default function CollectorDashboardPage() {
   const [cityFilter, setCityFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
   const [selectedPoint, setSelectedPoint] = useState<CollectionPoint | null>(null);
+  const [acceptingSchedule, setAcceptingSchedule] = useState<CollectionSchedule | null>(null);
   const [showPointDetail, setShowPointDetail] = useState(false);
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number } | null>(null);
   const hasBaseLocation = Boolean(user?.baseLocationAddress?.trim());
@@ -224,6 +228,7 @@ export default function CollectorDashboardPage() {
       queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
       queryClient.invalidateQueries({ queryKey: ['collectionPoints', 'my'] });
       queryClient.invalidateQueries({ queryKey: ['collectionPoint'] });
+      setAcceptingSchedule(null);
       toast.success('Coleta aceita!');
     },
     onError: (error: any) => {
@@ -284,38 +289,46 @@ export default function CollectorDashboardPage() {
   }, [refetchPoints, refetchSchedules]);
 
   // Handle schedule actions
-  const handleConfirm = (id: string) => {
-    if (confirm('Confirmar este agendamento?')) {
+  const handleConfirm = async (id: string) => {
+    if (await confirm({ title: 'Confirmar agendamento', message: 'Deseja confirmar este agendamento?' })) {
       confirmMutation.mutate(id);
     }
   };
 
-  const handleAccept = (id: string) => {
-    if (confirm('Aceitar esta coleta?')) {
-      acceptMutation.mutate(id);
-    }
+  const handleAccept = (schedule: CollectionSchedule) => {
+    setAcceptingSchedule(schedule);
   };
 
-  const handleStart = (id: string) => {
-    if (confirm('Iniciar esta coleta?')) {
+  const handleStart = async (id: string) => {
+    if (await confirm({ title: 'Iniciar coleta', message: 'Deseja iniciar esta coleta?', confirmLabel: 'Iniciar coleta' })) {
       startMutation.mutate(id);
     }
   };
 
-  const handleArrive = (id: string) => {
-    if (confirm('Confirmar que você chegou ao ponto de coleta?')) {
+  const handleArrive = async (id: string) => {
+    if (await confirm({ title: 'Confirmar chegada', message: 'Confirma que você chegou ao ponto de coleta?', confirmLabel: 'Confirmar chegada' })) {
       arriveMutation.mutate(id);
     }
   };
 
-  const handleComplete = (id: string) => {
-    if (confirm('Finalizar esta coleta? Você será redirecionado para registrar o volume coletado e detalhes.')) {
+  const handleComplete = async (id: string) => {
+    if (await confirm({
+      title: 'Finalizar coleta',
+      message: 'Você será redirecionado para registrar o volume coletado e os detalhes da coleta.',
+      confirmLabel: 'Continuar',
+    })) {
       router.push(`/collector/complete/${id}`);
     }
   };
 
-  const handleCancel = (id: string) => {
-    const reason = prompt('Motivo do cancelamento:');
+  const handleCancel = async (id: string) => {
+    const reason = await prompt({
+      title: 'Cancelar agendamento',
+      message: 'Informe o motivo do cancelamento.',
+      placeholder: 'Motivo do cancelamento',
+      confirmLabel: 'Cancelar agendamento',
+      destructive: true,
+    });
     if (reason) {
       cancelMutation.mutate({ id, reason });
     }
@@ -505,7 +518,7 @@ export default function CollectorDashboardPage() {
                     <div className="mt-4 flex flex-wrap gap-2 sm:gap-3">
                       <button
                         type="button"
-                        onClick={() => handleAccept(schedule.id)}
+                        onClick={() => handleAccept(schedule)}
                         disabled={!hasBaseLocation}
                         title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
                         className="btn-success min-h-11 flex-1 sm:flex-none text-sm px-4 font-medium"
@@ -729,6 +742,12 @@ export default function CollectorDashboardPage() {
           onCancel={handleCancel}
         />
       )}
+      <AcceptCollectionModal
+        schedule={acceptingSchedule}
+        isLoading={acceptMutation.isPending}
+        onClose={() => setAcceptingSchedule(null)}
+        onConfirm={() => acceptingSchedule && acceptMutation.mutate(acceptingSchedule.id)}
+      />
     </div>
   );
 }
@@ -761,7 +780,7 @@ function ScheduleListView({
   onRetry: () => void;
   hasBaseLocation: boolean;
   onConfirm: (id: string) => void;
-  onAccept: (id: string) => void;
+  onAccept: (schedule: CollectionSchedule) => void;
   onStart: (id: string) => void;
   onArrive: (id: string) => void;
   onComplete: (id: string) => void;
@@ -897,7 +916,7 @@ function ScheduleListView({
               {schedule.status === 'PENDING' && (
                 <button
                   type="button"
-                  onClick={() => schedule.collectorId ? onConfirm(schedule.id) : onAccept(schedule.id)}
+                  onClick={() => schedule.collectorId ? onConfirm(schedule.id) : onAccept(schedule)}
                   disabled={isActionLoading || !hasBaseLocation}
                   title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
                   className="btn-primary min-h-11 flex-1 sm:flex-none text-sm px-4"
@@ -1140,7 +1159,7 @@ function PointDetailModal({
   hasBaseLocation: boolean;
   isActionLoading: boolean;
   onConfirm: (id: string) => void;
-  onAccept: (id: string) => void;
+  onAccept: (schedule: CollectionSchedule) => void;
   onStart: (id: string) => void;
   onArrive: (id: string) => void;
   onComplete: (id: string) => void;
@@ -1148,14 +1167,14 @@ function PointDetailModal({
 }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content max-w-lg" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-content flex max-h-[90vh] max-w-lg flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 className="text-lg font-semibold text-gray-900">{point.name}</h3>
           <button onClick={onClose} className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100">
             <XCircle className="w-5 h-5" />
           </button>
         </div>
-        <div className="modal-body p-6">
+        <div className="modal-body min-h-0 flex-1 overflow-y-auto p-6">
           <div className="space-y-3">
             <div className="flex items-center space-x-2 text-sm text-gray-600">
               <MapPinIcon className="w-4 h-4 text-gray-400" />
@@ -1185,10 +1204,10 @@ function PointDetailModal({
               )}
             </div>
             <div className="pt-4 border-t border-gray-200">
-              <p className="font-medium text-gray-900 mb-2">Agendamentos deste dia</p>
+              <p className="font-medium text-gray-900 mb-2">Agendamentos deste ponto</p>
               {schedules.length === 0 ? (
                 <p className="text-sm text-gray-500">
-                  Nenhum agendamento para este ponto. Para registrar uma coleta, primeiro aceite ou confirme um agendamento.
+                  Nenhum agendamento foi criado para este ponto.
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -1203,35 +1222,35 @@ function PointDetailModal({
                       {schedule.notes && (
                         <p className="text-sm text-gray-600 mt-1">{schedule.notes}</p>
                       )}
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-3 grid grid-cols-2 gap-2">
                         {schedule.status === 'PENDING' && (
                           <button
                             type="button"
-                            onClick={() => schedule.collectorId ? onConfirm(schedule.id) : onAccept(schedule.id)}
+                            onClick={() => schedule.collectorId ? onConfirm(schedule.id) : onAccept(schedule)}
                             disabled={isActionLoading || !hasBaseLocation}
                             title={!hasBaseLocation ? 'Cadastre sua localização-base no perfil' : undefined}
-                            className="btn-primary min-h-11 text-sm px-3"
+                            className="btn-primary min-h-11 w-full justify-center px-3 text-sm"
                           >
                             {schedule.collectorId ? 'Confirmar agendamento' : 'Aceitar coleta'}
                           </button>
                         )}
                         {['CONFIRMED', 'ASSIGNED'].includes(schedule.status) && (
-                          <button type="button" onClick={() => onStart(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-warning min-h-11 text-sm px-3">
+                          <button type="button" onClick={() => onStart(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-warning min-h-11 w-full justify-center px-3 text-sm">
                             Iniciar coleta
                           </button>
                         )}
                         {schedule.status === 'EN_ROUTE' && (
-                          <button type="button" onClick={() => onArrive(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-primary min-h-11 text-sm px-3">
+                          <button type="button" onClick={() => onArrive(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-primary min-h-11 w-full justify-center px-3 text-sm">
                             Cheguei ao ponto
                           </button>
                         )}
                         {schedule.status === 'IN_PROGRESS' && (
-                          <button type="button" onClick={() => onComplete(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-success min-h-11 text-sm px-3">
+                          <button type="button" onClick={() => onComplete(schedule.id)} disabled={isActionLoading || !hasBaseLocation} className="btn-success min-h-11 w-full justify-center px-3 text-sm">
                             Registrar coleta
                           </button>
                         )}
                         {['PENDING', 'CONFIRMED', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS'].includes(schedule.status) && (
-                          <button type="button" onClick={() => onCancel(schedule.id)} disabled={isActionLoading} className="btn-danger min-h-11 text-sm px-3">
+                          <button type="button" onClick={() => onCancel(schedule.id)} disabled={isActionLoading} className="btn-danger min-h-11 w-full justify-center px-3 text-sm">
                             Cancelar
                           </button>
                         )}
@@ -1243,12 +1262,8 @@ function PointDetailModal({
             </div>
           </div>
         </div>
-        <div className="modal-footer">
-          <Link href={`/schedules?pointId=${encodeURIComponent(point.id)}`} className="btn-primary">
-            <Calendar className="mr-2 h-4 w-4" />
-            {schedules.length ? 'Agendar outra coleta' : 'Agendar coleta neste ponto'}
-          </Link>
-          <button onClick={onClose} className="btn-primary">
+        <div className="modal-footer shrink-0">
+          <button type="button" onClick={onClose} className="btn-primary min-h-11 min-w-28 justify-center">
             Fechar
           </button>
         </div>
