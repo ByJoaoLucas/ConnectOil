@@ -90,12 +90,13 @@ jest.mock('next/navigation', () => ({
 const { useAuth } = require('@/contexts/AuthContext');
 
 jest.mock('@/lib/api', () => ({
-  dashboardApi: { getStats: jest.fn() },
+  dashboardApi: { getStats: jest.fn(), getEstablishmentStats: jest.fn() },
   collectionPointsApi: { getAllList: jest.fn() },
   schedulesApi: {
     getAllList: jest.fn(),
     getMySchedules: jest.fn(),
     getEstablishmentSchedulesList: jest.fn(),
+    getEstablishmentSchedulesWithoutCollector: jest.fn(),
     accept: jest.fn().mockResolvedValue({}),
     confirm: jest.fn().mockResolvedValue({}),
     start: jest.fn().mockResolvedValue({}),
@@ -214,6 +215,224 @@ jest.mock('@tanstack/react-query', () => ({
             availableCollections: 2,
             recentCompletedCollections: [],
           },
+        },
+        isLoading: false,
+      };
+    }
+
+    // Establishment dashboard stats (overall)
+    if (queryKey[0] === 'establishmentDashboardStats') {
+      return {
+        data: {
+          data: {
+            totalCollections: 25,
+            monthlyCollections: 8,
+            totalVolume: 15000,
+            monthlyVolume: 5000,
+            recentCompletedCollections: [
+              {
+                id: 'record-1',
+                collectionPointId: 'point-1',
+                collectionPointName: 'Posto Central',
+                collectionPointAddress: 'Rua A, 100',
+                collectionPointNeighborhood: 'Centro',
+                collectionPointCity: 'São Paulo',
+                collectionPointState: 'SP',
+                collectorId: 'collector-1',
+                collectorName: 'João',
+                collectionDate: '2026-11-15T09:00:00',
+                volumeCollectedLiters: 120,
+                oilType: 'vegetal',
+                verifiedByManager: false,
+                establishmentConfirmed: true,
+              },
+              {
+                id: 'record-2',
+                collectionPointId: 'point-2',
+                collectionPointName: 'Posto Norte',
+                collectionPointAddress: 'Rua B, 200',
+                collectionPointNeighborhood: 'Santana',
+                collectionPointCity: 'São Paulo',
+                collectionPointState: 'SP',
+                collectorId: 'collector-1',
+                collectorName: 'João',
+                collectionDate: '2026-11-10T14:00:00',
+                volumeCollectedLiters: 200,
+                oilType: 'animal',
+                verifiedByManager: true,
+                establishmentConfirmed: true,
+              },
+            ],
+          },
+        },
+        isLoading: false,
+      };
+    }
+
+    // Establishment monthly collections stats - independent filter for "Total de Coletas por Mês"
+    if (queryKey[0] === 'establishmentMonthlyCollections') {
+      return {
+        data: {
+          data: {
+            totalCollections: 25,
+            monthlyCollections: 12,
+            totalVolume: 15000,
+            monthlyVolume: 6000,
+            recentCompletedCollections: [],
+          },
+        },
+        isLoading: false,
+      };
+    }
+
+    // Establishment monthly volume stats - independent filter for "Volume Coletado por Mês"
+    if (queryKey[0] === 'establishmentMonthlyVolume') {
+      return {
+        data: {
+          data: {
+            totalCollections: 25,
+            monthlyCollections: 12,
+            totalVolume: 15000,
+            monthlyVolume: 7500,
+            recentCompletedCollections: [],
+          },
+        },
+        isLoading: false,
+      };
+    }
+
+    // Establishment schedules without collector - new query for PLANO-2
+    if (queryKey[0] === 'establishmentSchedulesWithoutCollector') {
+      return {
+        data: {
+          data: [
+            {
+              id: 'schedule-3',
+              collectionPointId: 'point-3',
+              collectionPointName: 'Posto Sul',
+              collectionPointAddress: 'Rua C, 300',
+              collectionPointNeighborhood: 'Vila Mariana',
+              collectionPointCity: 'São Paulo',
+              collectionPointState: 'SP',
+              collectionPointLatitude: -23.6000,
+              collectionPointLongitude: -46.6500,
+              collectorId: null,
+              scheduledDate: '2026-11-22',
+              startTime: '14:00',
+              endTime: '16:00',
+              status: 'PENDING',
+              estimatedVolumeLiters: 200,
+              oilType: 'vegetal',
+              calculatedValue: 200,
+              isToday: false,
+              isOverdue: false,
+            },
+            {
+              id: 'schedule-4',
+              collectionPointId: 'point-4',
+              collectionPointName: 'Posto Leste',
+              collectionPointAddress: 'Rua D, 400',
+              collectionPointNeighborhood: 'Mooca',
+              collectionPointCity: 'São Paulo',
+              collectionPointState: 'SP',
+              collectionPointLatitude: -23.5400,
+              collectionPointLongitude: -46.5500,
+              collectorId: null,
+              scheduledDate: '2026-11-23',
+              startTime: '09:00',
+              endTime: '11:00',
+              status: 'PENDING',
+              estimatedVolumeLiters: 180,
+              oilType: 'animal',
+              calculatedValue: 180,
+              isToday: false,
+              isOverdue: false,
+            },
+            {
+              id: 'schedule-5',
+              collectionPointId: 'point-5',
+              collectionPointName: 'Posto Oeste',
+              collectionPointAddress: 'Rua E, 500',
+              collectionPointNeighborhood: 'Pinheiros',
+              collectionPointCity: 'São Paulo',
+              collectionPointState: 'SP',
+              collectionPointLatitude: -23.5600,
+              collectionPointLongitude: -46.7000,
+              collectorId: null,
+              scheduledDate: '2026-11-24',
+              startTime: '10:00',
+              endTime: '12:00',
+              status: 'PENDING',
+              estimatedVolumeLiters: 250,
+              oilType: 'vegetal',
+              calculatedValue: 250,
+              isToday: false,
+              isOverdue: false,
+            },
+            {
+              id: 'schedule-6',
+              collectionPointId: 'point-6',
+              collectionPointName: 'Posto Centro',
+              collectionPointAddress: 'Rua F, 600',
+              collectionPointNeighborhood: 'Centro',
+              collectionPointCity: 'São Paulo',
+              collectionPointState: 'SP',
+              collectionPointLatitude: -23.5500,
+              collectionPointLongitude: -46.6300,
+              collectorId: null,
+              scheduledDate: '2026-11-25',
+              startTime: '11:00',
+              endTime: '13:00',
+              status: 'PENDING',
+              estimatedVolumeLiters: 120,
+              oilType: 'animal',
+              calculatedValue: 120,
+              isToday: false,
+              isOverdue: false,
+            },
+            {
+              id: 'schedule-7',
+              collectionPointId: 'point-7',
+              collectionPointName: 'Posto Norte 2',
+              collectionPointAddress: 'Rua G, 700',
+              collectionPointNeighborhood: 'Santana',
+              collectionPointCity: 'São Paulo',
+              collectionPointState: 'SP',
+              collectionPointLatitude: -23.4800,
+              collectionPointLongitude: -46.6000,
+              collectorId: null,
+              scheduledDate: '2026-11-26',
+              startTime: '13:00',
+              endTime: '15:00',
+              status: 'PENDING',
+              estimatedVolumeLiters: 300,
+              oilType: 'vegetal',
+              calculatedValue: 300,
+              isToday: false,
+              isOverdue: false,
+            },
+            {
+              id: 'schedule-8',
+              collectionPointId: 'point-8',
+              collectionPointName: 'Posto Extra',
+              collectionPointAddress: 'Rua H, 800',
+              collectionPointNeighborhood: 'Jardins',
+              collectionPointCity: 'São Paulo',
+              collectionPointState: 'SP',
+              collectionPointLatitude: -23.5700,
+              collectionPointLongitude: -46.6800,
+              collectorId: null,
+              scheduledDate: '2026-11-27',
+              startTime: '15:00',
+              endTime: '17:00',
+              status: 'PENDING',
+              estimatedVolumeLiters: 150,
+              oilType: 'animal',
+              calculatedValue: 150,
+              isToday: false,
+              isOverdue: false,
+            },
+          ],
         },
         isLoading: false,
       };
@@ -365,7 +584,7 @@ describe('DashboardPage', () => {
 
       // New cards should be present
       expect(screen.getByText('Coletas por Mês')).toBeInTheDocument();
-      expect(screen.getByText('Volume Coletado por Mês')).toBeInTheDocument();
+      expect(screen.getByText('Volume por Mês')).toBeInTheDocument();
 
       // Each new card should have its own independent month/year filter
       // There should be 2 filter groups total (no shared filter)
@@ -480,23 +699,93 @@ describe('DashboardPage', () => {
       useAuth.mockReturnValue({ user: mockEstablishmentUser });
     });
 
-    it('shows establishment summary cards', () => {
+    it('shows establishment summary cards (new layout)', () => {
       render(<DashboardPage />);
 
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
-      expect(screen.getByText('Meus Pontos')).toBeInTheDocument();
-      expect(screen.getByText('Pontos Ativos')).toBeInTheDocument();
-      expect(screen.getByText('Agendamentos Pendentes')).toBeInTheDocument();
-      expect(screen.getByText('Volume Este Mês')).toBeInTheDocument();
-      expect(screen.queryByText('Pontos Cheios')).not.toBeInTheDocument();
+      // New merged card: Pontos de Coleta Ativos
+      expect(screen.getByText('Pontos de Coleta Ativos')).toBeInTheDocument();
+      // New cards
+      expect(screen.getByText('Total de Coletas')).toBeInTheDocument();
+      expect(screen.getByText('Coletas por Mês')).toBeInTheDocument();
+      expect(screen.getByText('Volume Total Coletado')).toBeInTheDocument();
+      expect(screen.getByText('Volume por Mês')).toBeInTheDocument();
+      // Old cards should be removed
+      expect(screen.queryByText('Meus Pontos de Coleta')).not.toBeInTheDocument();
+      expect(screen.queryByText('Agendamentos Pendentes')).not.toBeInTheDocument();
+      expect(screen.queryByText('Volume Este Mês')).not.toBeInTheDocument();
     });
 
-    it('renders recent schedules and collection records for establishment', () => {
+    it('shows independent month/year filters for monthly collections and monthly volume', () => {
       render(<DashboardPage />);
 
-      expect(screen.getByText('Próximos Agendamentos')).toBeInTheDocument();
+      // There should be 2 filter groups (independent filters for "Total de Coletas por Mês" and "Volume Coletado por Mês")
+      expect(screen.getAllByRole('combobox', { name: /mês/i }).length).toBe(2);
+      expect(screen.getAllByRole('combobox', { name: /ano/i }).length).toBe(2);
+    });
+
+    it('renders "Agendamentos sem Coletor Atribuído" card instead of "Próximos Agendamentos"', () => {
+      render(<DashboardPage />);
+
+      // Should show new card title
+      expect(screen.getByText('Agendamentos sem Coletor Atribuído')).toBeInTheDocument();
+      // Should NOT show old card title
+      expect(screen.queryByText('Próximos Agendamentos')).not.toBeInTheDocument();
+
+      // Should show schedules without collector from mock
+      expect(screen.getByText('Posto Sul')).toBeInTheDocument();
+      expect(screen.getByText('Rua C, 300, Vila Mariana, São Paulo, SP')).toBeInTheDocument();
+      // Use getAllByText to handle multiple "200 L" occurrences
+      expect(screen.getAllByText('200 L').length).toBeGreaterThan(0);
+      // Oil type is capitalized in component - use getAllByText to handle multiple occurrences
+      expect(screen.getAllByText(/vegetal/i).length).toBeGreaterThan(0);
+      expect(screen.getByText('22/11/2026')).toBeInTheDocument();
+      expect(screen.getByText('14:00 - 16:00')).toBeInTheDocument();
+      // R$ 200,00 appears multiple times (schedule and records), use getAllByText
+      expect(screen.getAllByText('R$ 200,00').length).toBeGreaterThan(0);
+    });
+
+    it('shows pagination for "Agendamentos sem Coletor Atribuído" when more than 5 items', () => {
+      render(<DashboardPage />);
+
+      // With 6 schedules in mock, pagination should be shown
+      expect(screen.getByText(/página 1 de 2/i)).toBeInTheDocument();
+      // Pagination buttons use icons, check for next page button by finding all buttons and checking the last one
+      const buttons = screen.getAllByRole('button');
+      expect(buttons.length).toBeGreaterThan(0);
+      // First page shows 5 items
+      expect(screen.getByText('Posto Sul')).toBeInTheDocument();
+      expect(screen.getByText('Posto Leste')).toBeInTheDocument();
+      expect(screen.getByText('Posto Oeste')).toBeInTheDocument();
+      expect(screen.getByText('Posto Centro')).toBeInTheDocument();
+      expect(screen.getByText('Posto Norte 2')).toBeInTheDocument();
+      // 6th item (Posto Extra) should be on page 2
+      expect(screen.queryByText('Posto Extra')).not.toBeInTheDocument();
+    });
+
+    it('shows "Últimas Coletas" with only establishment-confirmed collections', () => {
+      render(<DashboardPage />);
+
       expect(screen.getByText('Últimas Coletas')).toBeInTheDocument();
-      expect(screen.getAllByText('Posto Central').length).toBeGreaterThan(0);
+      // Should show records with establishmentConfirmed=true or scheduleCompleted=true
+      expect(screen.getByText('Posto Central')).toBeInTheDocument();
+      expect(screen.getByText('Rua A, 100, Centro, São Paulo, SP')).toBeInTheDocument();
+      expect(screen.getAllByText('120 L').length).toBeGreaterThan(0);
+      // "vegetal" appears in both schedules and records cards (CSS capitalize only affects display)
+      expect(screen.getAllByText(/vegetal/i).length).toBeGreaterThan(0);
+      // R$ 120,00 appears in both schedules card (schedule-6 calculatedValue: 120) and records card
+      expect(screen.getAllByText('R$ 120,00').length).toBeGreaterThan(0);
+    });
+
+    it('shows Valor Recebido in "Últimas Coletas" for establishment', () => {
+      render(<DashboardPage />);
+
+      // Should show Valor Recebido field for establishment (appears for each record)
+      expect(screen.getAllByText('Valor Recebido').length).toBeGreaterThan(0);
+      // R$ 120,00 appears in both schedules card (schedule-6 calculatedValue: 120) and records card
+      expect(screen.getAllByText('R$ 120,00').length).toBeGreaterThan(0);
+      // R$ 200,00 appears in schedules card and records card (record-2 volume: 200)
+      expect(screen.getAllByText('R$ 200,00').length).toBeGreaterThan(0);
     });
   });
 

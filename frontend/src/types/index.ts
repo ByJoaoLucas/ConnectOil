@@ -69,6 +69,9 @@ export interface CollectionPoint {
   status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'FULL' | 'PENDING_APPROVAL';
   capacityLiters?: number;
   currentVolumeLiters: number;
+  // Dynamic volume fields
+  pendingVolumeLiters?: number;
+  totalVolumeLiters?: number;
   contactName?: string;
   contactPhone?: string;
   contactEmail?: string;
@@ -277,6 +280,14 @@ export interface CollectorDashboardStatsDTO {
   recentCompletedCollections: CollectionRecord[];
 }
 
+export interface EstablishmentDashboardStatsDTO {
+  totalCollections: number;
+  monthlyCollections: number;
+  totalVolume: number;
+  monthlyVolume: number;
+  recentCompletedCollections: CollectionRecord[];
+}
+
 export interface OilTypeVolumeDTO {
   oilType: string;
   totalVolume: number;
@@ -311,7 +322,7 @@ export const SCHEDULE_STATUS_LABELS: Record<ScheduleStatus, string> = {
   IN_PROGRESS: 'Em andamento',
   COMPLETED: 'Concluída',
   CANCELLED: 'Cancelada',
-  RESCHEDULED: 'Reagendada',
+  RESCHEDULED: 'Reagendada (Não implementado)',
 };
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {

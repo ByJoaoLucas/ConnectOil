@@ -237,6 +237,30 @@ public class CollectionPointController {
         return ResponseEntity.ok(pointService.removeVolume(pointId, removedLiters, currentUser, ipAddress, userAgent));
     }
 
+    @PostMapping("/{id}/inactivate")
+    @PreAuthorize("hasRole('ESTABLISHMENT')")
+    @Operation(summary = "Inactivate collection point (soft delete - ESTABLISHMENT can only inactivate own points)")
+    public ResponseEntity<CollectionPointDTO> inactivatePoint(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User currentUser,
+            HttpServletRequest httpRequest) {
+        String ipAddress = getClientIp(httpRequest);
+        String userAgent = httpRequest.getHeader("User-Agent");
+        return ResponseEntity.ok(pointService.inactivatePoint(id, currentUser, ipAddress, userAgent));
+    }
+
+    @PostMapping("/{id}/activate")
+    @PreAuthorize("hasRole('ESTABLISHMENT')")
+    @Operation(summary = "Reactivate collection point (ESTABLISHMENT can only reactivate own points)")
+    public ResponseEntity<CollectionPointDTO> activatePoint(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User currentUser,
+            HttpServletRequest httpRequest) {
+        String ipAddress = getClientIp(httpRequest);
+        String userAgent = httpRequest.getHeader("User-Agent");
+        return ResponseEntity.ok(pointService.activatePoint(id, currentUser, ipAddress, userAgent));
+    }
+
     private String getClientIp(HttpServletRequest request) {
         String xfHeader = request.getHeader("X-Forwarded-For");
         if (xfHeader != null && !xfHeader.isEmpty()) {

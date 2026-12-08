@@ -25,6 +25,8 @@ import {
   Map,
   ChevronDown,
   ChevronUp,
+  Pause,
+  Play,
 } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -91,6 +93,46 @@ export default function CollectionPointDetailPage() {
     queryFn: () => collectionPointsApi.getById(id),
     enabled: !!id,
   });
+
+  // Determine user role from localStorage
+  const isEstablishment = typeof window !== 'undefined' && localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')!).role === 'ESTABLISHMENT' : false;
+  const isAdmin = typeof window !== 'undefined' && localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')!).role === 'ADMIN' : false;
+
+  const inactivateMutation = useMutation({
+    mutationFn: (id: string) => collectionPointsApi.inactivate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint', id] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      toast.success('Ponto de coleta inativado com sucesso!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao inativar ponto de coleta');
+    },
+  });
+
+  const activateMutation = useMutation({
+    mutationFn: (id: string) => collectionPointsApi.activate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['collectionPoint', id] });
+      queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      toast.success('Ponto de coleta reativado com sucesso!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao reativar ponto de coleta');
+    },
+  });
+
+  const handleInactivate = () => {
+    if (confirm('Tem certeza que deseja inativar este ponto de coleta? Não será possível criar novos agendamentos enquanto estiver inativo.')) {
+      inactivateMutation.mutate(id);
+    }
+  };
+
+  const handleActivate = () => {
+    if (confirm('Tem certeza que deseja reativar este ponto de coleta?')) {
+      activateMutation.mutate(id);
+    }
+  };
 
   const { data: schedulesData, isLoading: schedulesLoading } = useQuery({
     queryKey: ['collectionPointSchedules', id],
@@ -176,10 +218,32 @@ export default function CollectionPointDetailPage() {
           <span className={`badge ${STATUS_COLORS[point.status as PointStatus]}`}>
             {STATUS_LABELS[point.status as PointStatus]}
           </span>
-          <button onClick={handleDelete} className="btn-danger">
-            <Trash2 className="w-4 h-4 mr-2" />
-            Excluir
-          </button>
+          {isEstablishment && point.status === 'ACTIVE' && (
+            <button
+              onClick={handleInactivate}
+              disabled={inactivateMutation.isPending}
+              className="btn-outline text-yellow-700 hover:bg-yellow-50"
+            >
+              <Pause className="w-4 h-4 mr-2" />
+              Inativar
+            </button>
+          )}
+          {isEstablishment && point.status === 'INACTIVE' && (
+            <button
+              onClick={handleActivate}
+              disabled={activateMutation.isPending}
+              className="btn-outline text-green-700 hover:bg-green-50"
+            >
+              <Play className="w-4 h-4 mr-2" />
+              Reativar
+            </button>
+          )}
+          {isAdmin && (
+            <button onClick={handleDelete} className="btn-danger">
+              <Trash2 className="w-4 h-4 mr-2" />
+              Excluir
+            </button>
+          )}
         </div>
       </div>
 
@@ -219,6 +283,9 @@ export default function CollectionPointDetailPage() {
                     <span className="text-sm font-medium text-gray-900">
                       {point.currentVolumeLiters.toLocaleString('pt-BR')} L
                     </span>
+                    {point.pendingVolumeLiters && point.pendingVolumeLiters > 0 && (
+                      <span className="text-orange-600 text-sm font-medium">+{point.pendingVolumeLiters.toLocaleString('pt-BR')} L agendados</span>
+                    )}
                     <div className="w-32 h-2 bg-gray-200 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all ${
@@ -233,6 +300,11 @@ export default function CollectionPointDetailPage() {
                     </div>
                     <span className="text-xs text-gray-500">{point.fillPercentage.toFixed(0)}%</span>
                   </div>
+                  {point.totalVolumeLiters && point.totalVolumeLiters > point.currentVolumeLiters && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Total (concluído + agendado): {point.totalVolumeLiters.toLocaleString('pt-BR')} L
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Coletor Responsável</label>

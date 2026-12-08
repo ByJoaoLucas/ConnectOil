@@ -16,6 +16,8 @@ import {
   XCircle,
   Edit,
   Trash2,
+  Pause,
+  Play,
 } from 'lucide-react';
 import { STATUS_LABELS, STATUS_COLORS, PointStatus } from '@/types';
 import { useForm } from 'react-hook-form';
@@ -60,25 +62,53 @@ const pointSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(150),
   description: z.string().max(1000).optional(),
   address: z.string().min(5, 'Endereço é obrigatório').max(255),
-  neighborhood: z.string().max(100).optional(),
+  neighborhood: z.string().min(2, 'Bairro é obrigatório').max(100),
   city: z.string().min(2, 'Cidade é obrigatória').max(100),
   state: z.string().length(2, 'Estado deve ter 2 caracteres'),
-  zipCode: z.string().regex(/^\d{5}-?\d{3}$/, 'CEP inválido').optional().or(z.literal('')),
+  zipCode: z.string().regex(/^\d{5}-?\d{3}$/, 'CEP inválido (formato: 00000-000)'),
   capacityLiters: z.preprocess(
       (val) => (val === '' || val === null || Number.isNaN(Number(val)) ? undefined : Number(val)),
-      z.number().min(1, 'Capacidade mínima é 1L').max(100000, 'Capacidade máxima é 100.000L').optional()
+      z.number().min(1, 'Capacidade mínima é 1L').max(100000, 'Capacidade máxima é 100.000L')
   ),
-  contactName: z.string().max(100).optional(),
+  contactName: z.string().min(1, 'Nome do contato é obrigatório').max(100),
   contactPhone: z
       .string()
-      .optional()
+      .min(1, 'Telefone do contato é obrigatório')
       .refine(
           (val) => !val || !val.replace(/\D/g, '') || /^\d{10,11}$/.test(val.replace(/\D/g, '')),
           'Telefone inválido (informe DDD + número, ex: (00) 00000-0000)'
       ),
   contactEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
-  operatingHours: z.string().optional(),
-  acceptedOilTypes: z.string().optional(),
+  operatingHours: z.string().refine(
+      (val) => {
+        if (!val) return false;
+        try {
+          const parsed = JSON.parse(val);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return Object.keys(parsed).length > 0;
+          }
+        } catch {
+          return false;
+        }
+        return false;
+      },
+      'Pelo menos um dia de funcionamento deve ser selecionado'
+  ),
+  acceptedOilTypes: z.string().refine(
+      (val) => {
+        if (!val) return false;
+        try {
+          const parsed = JSON.parse(val);
+          if (Array.isArray(parsed)) {
+            return parsed.length > 0;
+          }
+        } catch {
+          return false;
+        }
+        return false;
+      },
+      'Pelo menos um tipo de óleo deve ser selecionado'
+  ),
 });
 
 const DAYS_OF_WEEK = [
@@ -229,6 +259,40 @@ export default function CollectionPointsPage() {
     },
   });
 
+  const inactivateMutation = useMutation({
+    mutationFn: (id: string) => collectionPointsApi.inactivate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: pointsQueryKey });
+      toast.success('Ponto de coleta inativado com sucesso!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao inativar ponto de coleta');
+    },
+  });
+
+  const activateMutation = useMutation({
+    mutationFn: (id: string) => collectionPointsApi.activate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: pointsQueryKey });
+      toast.success('Ponto de coleta reativado com sucesso!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao reativar ponto de coleta');
+    },
+  });
+
+  const handleInactivate = (id: string) => {
+    if (confirm('Tem certeza que deseja inativar este ponto de coleta? Ele não poderá receber novos agendamentos até ser reativado.')) {
+      inactivateMutation.mutate(id);
+    }
+  };
+
+  const handleActivate = (id: string) => {
+    if (confirm('Tem certeza que deseja reativar este ponto de coleta?')) {
+      activateMutation.mutate(id);
+    }
+  };
+
   const handleSubmit = (data: CollectionPointFormData) => {
     if (editingPoint) {
       updateMutation.mutate({ id: editingPoint.id, data });
@@ -319,9 +383,9 @@ export default function CollectionPointsPage() {
                   <option value="ALL">Todos os status</option>
                   <option value="ACTIVE">Ativo</option>
                   <option value="INACTIVE">Inativo</option>
-                  <option value="MAINTENANCE">Manutenção</option>
+                  {/*<option value="MAINTENANCE">Manutenção</option>*/}
                   <option value="FULL">Cheio</option>
-                  <option value="PENDING_APPROVAL">Pendente Aprovação</option>
+                  {/*<option value="PENDING_APPROVAL">Pendente Aprovação</option>*/}
                 </select>
               </div>
             </div>
@@ -377,7 +441,12 @@ export default function CollectionPointsPage() {
                         <div>
                           <dt className="text-gray-600">Volume atual</dt>
                           <dd className="font-medium text-gray-900">
-                            {point.currentVolumeLiters.toLocaleString('pt-BR')} L ({point.fillPercentage.toFixed(0)}%)
+                            {/*{point.totalVolumeLiters.toLocaleString('pt-BR')} L*/}
+                            {point.totalVolumeLiters && point.totalVolumeLiters > 0 && (
+                              <>
+                                <span className="text-gray-900 ml-1">{point.totalVolumeLiters.toLocaleString('pt-BR')} L</span>
+                              </>
+                            )}
                           </dd>
                         </div>
                         <div className="col-span-2" aria-label={`Ocupação do ponto: ${point.fillPercentage.toFixed(0)}%`}>
@@ -400,10 +469,15 @@ export default function CollectionPointsPage() {
                               style={{ width: `${Math.min(point.fillPercentage, 100)}%` }}
                             />
                           </div>
+                          {point.totalVolumeLiters && point.totalVolumeLiters > point.currentVolumeLiters && (
+                            <p className="mt-1 text-xs text-gray-500">
+                              Total: {point.totalVolumeLiters.toLocaleString('pt-BR')} L
+                            </p>
+                          )}
                         </div>
                         <div className="col-span-2">
                           <dt className="text-gray-600">Coletor</dt>
-                          <dd className="break-words font-medium text-gray-900">{point.collectorName || 'Não atribuído'}</dd>
+                          <dd className="break-words font-medium text-gray-900">{point.collectorName || '(Implementação futura)'}</dd>
                         </div>
                       </dl>
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
@@ -434,7 +508,29 @@ export default function CollectionPointsPage() {
                             Aguardando aprovação
                           </button>
                         )}
-                        {!isEstablishment && (
+                        {isEstablishment && point.status === 'ACTIVE' && (
+                          <button
+                            type="button"
+                            onClick={() => handleInactivate(point.id)}
+                            disabled={inactivateMutation.isPending}
+                            className="btn-outline min-h-11 flex-1 text-sm text-yellow-700 hover:bg-yellow-50 sm:flex-none"
+                          >
+                            <Pause className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Inativar
+                          </button>
+                        )}
+                        {isEstablishment && point.status === 'INACTIVE' && (
+                          <button
+                            type="button"
+                            onClick={() => handleActivate(point.id)}
+                            disabled={activateMutation.isPending}
+                            className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
+                          >
+                            <Play className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Reativar
+                          </button>
+                        )}
+                        {isAdmin && (
                           <button
                             type="button"
                             onClick={() => handleDelete(point.id)}
@@ -709,7 +805,7 @@ function CollectionPointForm({
       <form onSubmit={handleSubmit(handleFormSubmit)} className="modal-body space-y-4 p-6 max-h-[75vh] overflow-y-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2">
-            <label className="label">Nome *</label>
+            <label className="label">Nome do Ponto *</label>
             <input {...register('name')} className={`input ${errors.name ? 'input-error' : ''}`} placeholder="Nome do ponto de coleta" />
             {errors.name && <p className="error-message">{errors.name.message}</p>}
           </div>

@@ -4,6 +4,7 @@ import com.oilcollection.dto.CollectorDashboardStatsDTO;
 import com.oilcollection.dto.CollectionRecordDTO;
 import com.oilcollection.dto.CollectionScheduleDTO;
 import com.oilcollection.dto.DashboardStatsDTO;
+import com.oilcollection.dto.EstablishmentDashboardStatsDTO;
 import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.CollectionRecord;
 import com.oilcollection.model.CollectionSchedule;
@@ -130,8 +131,8 @@ public class DashboardService {
         LocalDateTime endOfDay = today.atTime(23, 59, 59);
         LocalDateTime startOfMonth = today.withDayOfMonth(1).atStartOfDay();
 
-        // Get collection points for this establishment (by email match)
-        List<CollectionPoint> establishmentPoints = pointRepository.findByContactEmail(establishmentUser.getEmail());
+        // Get collection points for this establishment (by establishment relationship)
+        List<CollectionPoint> establishmentPoints = pointRepository.findByEstablishment(establishmentUser);
 
         // Collection Points
         long totalPoints = establishmentPoints.size();
@@ -363,6 +364,66 @@ public class DashboardService {
                 .totalVolume(totalVolume)
                 .monthlyVolume(monthlyVolume)
                 .availableCollections(availableCollections)
+                .recentCompletedCollections(recentCompletedCollections)
+                .build();
+    }
+
+    /**
+     * Get detailed establishment dashboard stats with month/year filters.
+     * Includes total/monthly confirmed collections, total/monthly volume,
+     * and 5 most recent completed collections confirmed by the establishment.
+     * Only counts records where establishmentConfirmed=true OR scheduleCompleted=true
+     * for collection points belonging to this establishment.
+     */
+    @Transactional(readOnly = true)
+    public EstablishmentDashboardStatsDTO getEstablishmentDashboardStats(User establishmentUser, int month, int year) {
+        log.debug("{} Gerando estatísticas detalhadas do dashboard para ESTABELECIMENTO: {} (mês: {}, ano: {})",
+                LOG_PREFIX, establishmentUser.getEmail(), month, year);
+
+        // Date boundaries for the filter
+        LocalDateTime startOfMonth = LocalDate.of(year, month, 1).atStartOfDay();
+        LocalDateTime endOfMonth = startOfMonth.plusMonths(1).minusNanos(1);
+
+        // Get collection points for this establishment
+        List<CollectionPoint> establishmentPoints = pointRepository.findByContactEmail(establishmentUser.getEmail());
+
+        // Completed status for filtering
+        CollectionSchedule.ScheduleStatus completedStatus = CollectionSchedule.ScheduleStatus.COMPLETED;
+
+        // Get all confirmed records for this establishment (establishmentConfirmed=true OR schedule.status=COMPLETED)
+        List<CollectionRecord> confirmedRecords = recordRepository.findByEstablishmentAndConfirmed(establishmentUser, completedStatus);
+
+        // Total collections (all time)
+        long totalCollections = confirmedRecords.size();
+
+        // Monthly collections
+        long monthlyCollections = confirmedRecords.stream()
+                .filter(r -> r.getCollectionDate().isAfter(startOfMonth.minusNanos(1))
+                        && r.getCollectionDate().isBefore(endOfMonth.plusNanos(1)))
+                .count();
+
+        // Total volume (all time) - using repository query for efficiency
+        BigDecimal totalVolume = recordRepository.sumVolumeByEstablishmentAndConfirmed(establishmentUser, completedStatus);
+
+        // Monthly volume - using repository query for efficiency
+        BigDecimal monthlyVolume = recordRepository.sumVolumeByEstablishmentAndConfirmedAndDateRange(
+                establishmentUser, completedStatus, startOfMonth, endOfMonth);
+
+        // 5 most recent completed collections (by collectionDate desc)
+        List<CollectionRecordDTO> recentCompletedCollections = confirmedRecords.stream()
+                .sorted((r1, r2) -> r2.getCollectionDate().compareTo(r1.getCollectionDate()))
+                .limit(5)
+                .map(CollectionRecordDTO::fromEntity)
+                .toList();
+
+        log.debug("{} Dashboard ESTABELECIMENTO detalhado - totalCollections={}, monthlyCollections={}, totalVolume={}, monthlyVolume={}, recentCompleted={}",
+                LOG_PREFIX, totalCollections, monthlyCollections, totalVolume, monthlyVolume, recentCompletedCollections.size());
+
+        return EstablishmentDashboardStatsDTO.builder()
+                .totalCollections(totalCollections)
+                .monthlyCollections(monthlyCollections)
+                .totalVolume(totalVolume)
+                .monthlyVolume(monthlyVolume)
                 .recentCompletedCollections(recentCompletedCollections)
                 .build();
     }

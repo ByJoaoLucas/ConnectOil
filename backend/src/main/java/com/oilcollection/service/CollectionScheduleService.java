@@ -206,6 +206,23 @@ public class CollectionScheduleService {
                 .stream().map(CollectionScheduleDTO::fromEntity).toList();
     }
 
+    // US02 - Get schedules without collector for establishment (PENDING only)
+    @Transactional(readOnly = true)
+    public List<CollectionScheduleDTO> getSchedulesWithoutCollectorByEstablishment(UUID establishmentId) {
+        log.debug("{} Buscando agendamentos sem coletor para estabelecimento ID: {}", LOG_PREFIX, establishmentId);
+        User establishment = userRepository.findById(establishmentId)
+                .orElseThrow(() -> {
+                    log.warn("{} Estabelecimento não encontrado: {}", LOG_PREFIX, establishmentId);
+                    return new ResourceNotFoundException("Establishment", "id", establishmentId);
+                });
+        if (establishment.getRole() != User.UserRole.ESTABLISHMENT) {
+            log.warn("{} Usuário não é estabelecimento: {} (role: {})", LOG_PREFIX, establishmentId, establishment.getRole());
+            throw new BusinessException("Usuário deve ter o papel de ESTABELECIMENTO", "INVALID_ESTABLISHMENT_ROLE");
+        }
+        return scheduleRepository.findByEstablishmentAndNoCollector(establishment, CollectionSchedule.ScheduleStatus.PENDING)
+                .stream().map(CollectionScheduleDTO::fromEntity).toList();
+    }
+
     // US03 - Get schedules for establishment by date
     @Transactional(readOnly = true)
     public List<CollectionScheduleDTO> getSchedulesByEstablishmentAndDate(UUID establishmentId, LocalDate date) {
@@ -236,6 +253,12 @@ public class CollectionScheduleService {
                     log.warn("{} Ponto de coleta não encontrado: {}", LOG_PREFIX, request.getCollectionPointId());
                     return new ResourceNotFoundException("Collection Point", "id", request.getCollectionPointId());
                 });
+
+        // Validate point is not inactive
+        if (point.getStatus() == CollectionPoint.PointStatus.INACTIVE) {
+            log.warn("{} Tentativa de criar agendamento para ponto inativo: {}", LOG_PREFIX, point.getId());
+            throw new BusinessException("Não é possível criar agendamento para ponto inativo. Reative o ponto primeiro.", "POINT_INACTIVE");
+        }
 
         // US02 - ESTABLISHMENT creates schedule without collector
         User collector = null;

@@ -174,6 +174,14 @@ public class CollectionScheduleController {
         return ResponseEntity.ok(scheduleService.getSchedulesByEstablishment(currentUser.getId()));
     }
 
+    // Get schedules without collector for establishment (PENDING only)
+    @GetMapping("/establishment/without-collector")
+    @PreAuthorize("hasRole('ESTABLISHMENT')")
+    @Operation(summary = "Get schedules without collector assigned for establishment's own points (PENDING only)")
+    public ResponseEntity<List<CollectionScheduleDTO>> getSchedulesWithoutCollector(@AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(scheduleService.getSchedulesWithoutCollectorByEstablishment(currentUser.getId()));
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'ESTABLISHMENT')")
     @Operation(summary = "Create new schedule")
