@@ -237,7 +237,16 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
   // Filter only completed records (scheduleCompleted || establishmentConfirmed) and limit to 5
   const completedRecords = records
     .filter((r) => r.scheduleCompleted === true || r.establishmentConfirmed === true)
-    .sort((a, b) => new Date(b.collectionDate).getTime() - new Date(a.collectionDate).getTime())
+    .sort((a, b) => {
+      // For ESTABLISHMENT, sort by establishment confirmation date (establishmentConfirmedAt)
+      // For others, sort by collection date
+      if (userRole === 'ESTABLISHMENT') {
+        const dateA = a.establishmentConfirmedAt ? new Date(a.establishmentConfirmedAt).getTime() : 0;
+        const dateB = b.establishmentConfirmedAt ? new Date(b.establishmentConfirmedAt).getTime() : 0;
+        return dateB - dateA;
+      }
+      return new Date(b.collectionDate).getTime() - new Date(a.collectionDate).getTime();
+    })
     .slice(0, 5);
 
   const formatAddress = (record: CollectionRecord) => {
@@ -248,6 +257,19 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
       record.collectionPointState,
     ].filter(Boolean);
     return parts.length > 0 ? parts.join(', ') : 'Endereço não disponível';
+  };
+
+  const formatCurrency = (value: number | undefined) => {
+    if (value === undefined || value === null) return 'R$ 0,00';
+    return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  };
+
+  // For ESTABLISHMENT, we need to calculate received value
+  // Using volumeCollectedLiters * 1 (base price per liter) as per plan
+  const getReceivedValue = (record: CollectionRecord) => {
+    // Try to use a calculated value from schedule if available, otherwise use volume * 1
+    // The plan specifies "volume coletado * 1" for received value
+    return record.volumeCollectedLiters * 1;
   };
 
   return (
@@ -280,6 +302,12 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
                   <dt className="text-sm text-gray-600">Tipo de Óleo</dt>
                   <dd className="break-words font-medium text-gray-900 capitalize">{record.oilType || 'Não informado'}</dd>
                 </div>
+                {userRole === 'ESTABLISHMENT' && (
+                  <div>
+                    <dt className="text-sm text-gray-600">Valor Recebido</dt>
+                    <dd className="font-medium text-gray-900">{formatCurrency(getReceivedValue(record))}</dd>
+                  </div>
+                )}
                 <div className="col-span-2">
                   <dt className="text-sm text-gray-600">Data e Hora</dt>
                   <dd className="break-words font-medium text-gray-900">
@@ -295,6 +323,123 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
   );
 }
 
+
+// UnassignedSchedulesCard - Agendamentos sem Coletor Atribuído para ESTABLISHMENT (5 por página)
+function UnassignedSchedulesCard({
+  schedules,
+  userRole,
+}: {
+  schedules: CollectionSchedule[];
+  userRole: string;
+}) {
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 5;
+
+  // Backend already filters for PENDING schedules without collector
+  const totalPages = Math.ceil(schedules.length / itemsPerPage);
+  const paginatedSchedules = schedules.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const formatAddress = (schedule: CollectionSchedule) => {
+    const parts = [
+      schedule.collectionPointAddress,
+      schedule.collectionPointNeighborhood,
+      schedule.collectionPointCity,
+      schedule.collectionPointState,
+    ].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : 'Endereço não disponível';
+  };
+
+  const formatCurrency = (value: number | undefined) => {
+    if (value === undefined || value === null) return 'R$ 0,00';
+    return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  };
+
+  if (schedules.length === 0) {
+    return (
+      <div className="card">
+        <div className="card-header">
+          <h3 className="text-lg font-semibold text-gray-900">Agendamentos sem Coletor Atribuído</h3>
+        </div>
+        <div className="card-body p-4">
+          <p className="py-6 text-center text-base text-gray-600">Nenhum agendamento sem coletor encontrado</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h3 className="text-lg font-semibold text-gray-900">Agendamentos sem Coletor Atribuído</h3>
+      </div>
+      <div className="card-body p-4">
+        <div className="space-y-3">
+          {paginatedSchedules.map((schedule) => (
+            <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+              <p className="break-words text-base font-semibold text-gray-900">{schedule.collectionPointName}</p>
+              <p className="mt-1 text-sm text-gray-600">{formatAddress(schedule)}</p>
+              <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-sm">
+                <div>
+                  <dt className="text-sm text-gray-600">Data</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
+                    {schedule.isToday && <span className="ml-2 badge-info">Hoje</span>}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-gray-600">Horário</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-gray-600">Volume Estimado</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-gray-600">Tipo de Óleo</dt>
+                  <dd className="break-words font-medium text-gray-900 capitalize">{schedule.oilType || 'Não informado'}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-sm text-gray-600">Valor Estimado</dt>
+                  <dd className="font-medium text-gray-900">
+                    {schedule.estimatedVolumeLiters != null ? formatCurrency(schedule.estimatedVolumeLiters * 1) : 'Não calculado'}
+                  </dd>
+                </div>
+              </dl>
+            </article>
+          ))}
+        </div>
+        {totalPages > 1 && (
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="btn-outline text-sm"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-sm text-gray-600">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="btn-outline text-sm"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 // AvailableCollectionsCard - Coletas disponíveis com paginação (5 por página)
 function AvailableCollectionsCard({
@@ -587,7 +732,7 @@ function EstablishmentStatsGrid({
               <div className="card-body p-4 sm:p-6">
                 <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
                   <div>
-                    <p className="text-base font-medium text-gray-600">Total de Coletas por Mês</p>
+                    <p className="text-base font-medium text-gray-600">Coletas por Mês</p>
                     <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
                       {monthlyCollectionsStats?.monthlyCollections ?? 0}
                     </p>
@@ -628,7 +773,7 @@ function EstablishmentStatsGrid({
               <div className="card-body p-4 sm:p-6">
                 <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
                   <div>
-                    <p className="text-base font-medium text-gray-600">Volume Coletado por Mês</p>
+                    <p className="text-base font-medium text-gray-600">Volume por Mês</p>
                     <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
                       {monthlyVolumeStats?.monthlyVolume?.toLocaleString('pt-BR') ?? '0'} L
                     </p>
@@ -916,6 +1061,13 @@ export default function DashboardPage() {
     enabled: user?.role === 'ESTABLISHMENT',
   });
 
+  // New query for Establishment schedules without collector (PENDING only)
+  const { data: establishmentSchedulesWithoutCollectorData } = useQuery({
+    queryKey: ['establishmentSchedulesWithoutCollector'],
+    queryFn: () => schedulesApi.getEstablishmentSchedulesWithoutCollector(),
+    enabled: user?.role === 'ESTABLISHMENT',
+  });
+
   const stats = statsData?.data as DashboardStatsDTO | undefined;
   const collectorStats = collectorStatsData?.data as CollectorDashboardStatsDTO | undefined;
   const monthlyCollectionsStats = monthlyCollectionsData?.data as CollectorDashboardStatsDTO | undefined;
@@ -924,6 +1076,9 @@ export default function DashboardPage() {
   const establishmentStats = establishmentStatsData?.data as EstablishmentDashboardStatsDTO | undefined;
   const estMonthlyCollectionsStats = estMonthlyCollectionsData?.data as EstablishmentDashboardStatsDTO | undefined;
   const estMonthlyVolumeStats = estMonthlyVolumeData?.data as EstablishmentDashboardStatsDTO | undefined;
+
+  // New query data for schedules without collector
+  const establishmentSchedulesWithoutCollector = establishmentSchedulesWithoutCollectorData?.data || [];
 
   const allSchedules = schedulesData?.data || [];
   const allRecords = recordsData?.data || [];
@@ -942,9 +1097,9 @@ export default function DashboardPage() {
       return recordDate.getMonth() + 1 === selectedMonth && recordDate.getFullYear() === selectedYear;
     });
   } else if (user?.role === 'ESTABLISHMENT') {
-    // For establishment, we'd need to filter by their points
-    // For now, show all - the backend stats already filter
-    // TODO: Filter by establishment points
+    // For establishment, use the recentCompletedCollections from establishmentStats
+    // which are already filtered to only include records from their points with establishmentConfirmed=true
+    userRecords = establishmentStats?.recentCompletedCollections || [];
   }
 
   if (statsLoading) {
@@ -1052,7 +1207,7 @@ export default function DashboardPage() {
 
       {user?.role === 'ESTABLISHMENT' && (
         <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 xl:gap-6">
-          <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} hasBaseLocation={hasBaseLocation} />
+          <UnassignedSchedulesCard schedules={establishmentSchedulesWithoutCollector} userRole={user?.role || ''} />
           <RecentRecords records={userRecords} userRole={user?.role || ''} />
         </div>
       )}

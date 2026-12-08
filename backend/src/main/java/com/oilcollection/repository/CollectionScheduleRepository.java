@@ -86,4 +86,8 @@ public interface CollectionScheduleRepository extends JpaRepository<CollectionSc
     // Find available schedules (PENDING without collector assigned)
     @Query("SELECT s FROM CollectionSchedule s WHERE s.collector IS NULL AND s.status = :pendingStatus ORDER BY s.scheduledDate, s.startTime")
     List<CollectionSchedule> findAvailableSchedules(@Param("pendingStatus") CollectionSchedule.ScheduleStatus pendingStatus);
+
+    // Find schedules without collector for a specific establishment (PENDING only)
+    @Query("SELECT s FROM CollectionSchedule s WHERE s.collectionPoint.establishment = :establishment AND s.collector IS NULL AND s.status = :pendingStatus ORDER BY s.scheduledDate, s.startTime")
+    List<CollectionSchedule> findByEstablishmentAndNoCollector(@Param("establishment") User establishment, @Param("pendingStatus") CollectionSchedule.ScheduleStatus pendingStatus);
 }

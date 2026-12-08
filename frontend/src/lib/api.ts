@@ -191,6 +191,9 @@ export const schedulesApi = {
     api.get('/schedules/my-schedules', { params }),
   getEstablishmentSchedulesList: () =>
     api.get('/schedules/my-schedules/list'),
+  // Establishment schedules without collector (PENDING only)
+  getEstablishmentSchedulesWithoutCollector: () =>
+    api.get('/schedules/establishment/without-collector'),
   create: (data: any) =>
     api.post('/schedules', data),
   update: (id: string, data: any) =>
