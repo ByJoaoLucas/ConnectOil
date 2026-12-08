@@ -287,6 +287,12 @@ export default function RecordsPage() {
                 <dt className="text-gray-600">Verificação</dt>
                 <dd className="font-medium text-gray-900">{verificationLabel}</dd>
               </div>
+              {((user?.role === 'ADMIN' || (user?.role === 'COLLECTOR' && record.collectorId === user?.id)) && record.confirmationCode) && (
+                <div className="col-span-2">
+                  <dt className="text-gray-600">Código de Confirmação</dt>
+                  <dd className="font-mono font-medium text-primary-700 bg-primary-50 px-2 py-1 rounded inline-block">{record.confirmationCode}</dd>
+                </div>
+              )}
             </dl>
             <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
               <Link
@@ -569,7 +575,6 @@ export default function RecordsPage() {
           })}
         </div>
       </div>
-
 
       <div className="card">
         <div className="card-body min-w-0 p-4">

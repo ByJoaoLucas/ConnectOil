@@ -1,5 +1,6 @@
 package com.oilcollection.controller;
 
+import com.oilcollection.dto.CollectorDashboardStatsDTO;
 import com.oilcollection.dto.DashboardStatsDTO;
 import com.oilcollection.model.User;
 import com.oilcollection.service.DashboardService;
@@ -11,7 +12,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/dashboard")
@@ -26,6 +30,19 @@ public class DashboardController {
     @Operation(summary = "Get dashboard statistics for current user role")
     public ResponseEntity<DashboardStatsDTO> getDashboardStats(@AuthenticationPrincipal User currentUser) {
         DashboardStatsDTO stats = dashboardService.getDashboardStats(currentUser);
+        return ResponseEntity.ok(stats);
+    }
+
+    @GetMapping("/collector/stats")
+    @PreAuthorize("hasRole('COLLECTOR')")
+    @Operation(summary = "Get detailed collector dashboard statistics with month/year filters")
+    public ResponseEntity<CollectorDashboardStatsDTO> getCollectorStats(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) Integer year) {
+        int m = month != null ? month : LocalDate.now().getMonthValue();
+        int y = year != null ? year : LocalDate.now().getYear();
+        CollectorDashboardStatsDTO stats = dashboardService.getCollectorDashboardStats(currentUser, m, y);
         return ResponseEntity.ok(stats);
     }
 }

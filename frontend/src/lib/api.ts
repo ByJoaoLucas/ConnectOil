@@ -373,6 +373,8 @@ export const systemConfigApi = {
 export const dashboardApi = {
   getStats: () =>
     api.get('/dashboard/stats'),
+  getCollectorStats: (month?: number, year?: number) =>
+    api.get('/dashboard/collector/stats', { params: { month, year } }),
 };
 
 export default api;

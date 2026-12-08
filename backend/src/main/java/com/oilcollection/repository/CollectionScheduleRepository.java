@@ -82,4 +82,8 @@ public interface CollectionScheduleRepository extends JpaRepository<CollectionSc
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM CollectionSchedule s WHERE s.id = :id")
     Optional<CollectionSchedule> findByIdForUpdate(@Param("id") UUID id);
+
+    // Find available schedules (PENDING without collector assigned)
+    @Query("SELECT s FROM CollectionSchedule s WHERE s.collector IS NULL AND s.status = :pendingStatus ORDER BY s.scheduledDate, s.startTime")
+    List<CollectionSchedule> findAvailableSchedules(@Param("pendingStatus") CollectionSchedule.ScheduleStatus pendingStatus);
 }

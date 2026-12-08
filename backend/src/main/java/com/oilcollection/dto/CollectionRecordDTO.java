@@ -21,6 +21,12 @@ public class CollectionRecordDTO {
 
     private String collectionPointName;
 
+    // Collection point address details (for collector dashboard)
+    private String collectionPointAddress;
+    private String collectionPointNeighborhood;
+    private String collectionPointCity;
+    private String collectionPointState;
+
     @NotNull(message = "Collector is required")
     private UUID collectorId;
 
@@ -108,6 +114,10 @@ public class CollectionRecordDTO {
         if (record.getCollectionPoint() != null) {
             dto.setCollectionPointId(record.getCollectionPoint().getId());
             dto.setCollectionPointName(record.getCollectionPoint().getName());
+            dto.setCollectionPointAddress(record.getCollectionPoint().getAddress());
+            dto.setCollectionPointNeighborhood(record.getCollectionPoint().getNeighborhood());
+            dto.setCollectionPointCity(record.getCollectionPoint().getCity());
+            dto.setCollectionPointState(record.getCollectionPoint().getState());
         }
         if (record.getCollector() != null) {
             dto.setCollectorId(record.getCollector().getId());

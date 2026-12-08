@@ -3,9 +3,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { dashboardApi, schedulesApi, recordsApi } from '@/lib/api';
-import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
+import { DashboardStatsDTO, CollectionSchedule, CollectionRecord, CollectorDashboardStatsDTO, SCHEDULE_STATUS_LABELS, SCHEDULE_STATUS_COLORS, ScheduleStatus } from '@/types';
 import toast from 'react-hot-toast';
 import {
   MapPin,
@@ -20,6 +21,8 @@ import {
   CheckCheck,
   RefreshCw,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -106,6 +109,8 @@ function RecentSchedules({
     queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
     queryClient.invalidateQueries({ queryKey: ['schedules'] });
     queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+    queryClient.invalidateQueries({ queryKey: ['records'] });
+    queryClient.invalidateQueries({ queryKey: ['collectorDashboardStats'] });
   };
   const confirmMutation = useMutation({
     mutationFn: (id: string) => schedulesApi.confirm(id),
@@ -229,6 +234,22 @@ function RecentSchedules({
 }
 
 function RecentRecords({ records, userRole }: { records: CollectionRecord[]; userRole: string }) {
+  // Filter only completed records (scheduleCompleted || establishmentConfirmed) and limit to 5
+  const completedRecords = records
+    .filter((r) => r.scheduleCompleted === true || r.establishmentConfirmed === true)
+    .sort((a, b) => new Date(b.collectionDate).getTime() - new Date(a.collectionDate).getTime())
+    .slice(0, 5);
+
+  const formatAddress = (record: CollectionRecord) => {
+    const parts = [
+      record.collectionPointAddress,
+      record.collectionPointNeighborhood,
+      record.collectionPointCity,
+      record.collectionPointState,
+    ].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : 'Endereço não disponível';
+  };
+
   return (
     <div className="card">
       <div className="card-header">
@@ -238,11 +259,12 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
       </div>
       <div className="card-body p-4">
         <div className="space-y-3">
-          {records.length === 0 ? (
-            <p className="py-6 text-center text-base text-gray-600">Nenhum registro encontrado</p>
-          ) : records.slice(0, 5).map((record) => (
+          {completedRecords.length === 0 ? (
+            <p className="py-6 text-center text-base text-gray-600">Nenhuma coleta concluída encontrada</p>
+          ) : completedRecords.map((record) => (
             <article key={record.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
               <p className="break-words text-base font-semibold text-gray-900">{record.collectionPointName}</p>
+              <p className="mt-1 text-sm text-gray-600">{formatAddress(record)}</p>
               <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-sm">
                 {userRole !== 'ESTABLISHMENT' && (
                   <div className="col-span-2">
@@ -255,19 +277,195 @@ function RecentRecords({ records, userRole }: { records: CollectionRecord[]; use
                   <dd className="font-medium text-gray-900">{record.volumeCollectedLiters.toLocaleString('pt-BR')} L</dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-gray-600">Data</dt>
-                  <dd className="break-words font-medium text-gray-900">{format(new Date(record.collectionDate), 'dd/MM/yyyy', { locale: ptBR })}</dd>
+                  <dt className="text-sm text-gray-600">Tipo de Óleo</dt>
+                  <dd className="break-words font-medium text-gray-900 capitalize">{record.oilType || 'Não informado'}</dd>
                 </div>
                 <div className="col-span-2">
-                  <dt className="text-sm text-gray-600">Verificação</dt>
-                  <dd><span className={record.verifiedByManager ? 'badge-success' : 'badge-warning'}>
-                    {record.verifiedByManager ? 'Verificado' : 'Pendente'}
-                  </span></dd>
+                  <dt className="text-sm text-gray-600">Data e Hora</dt>
+                  <dd className="break-words font-medium text-gray-900">
+                    {format(new Date(record.collectionDate), 'dd/MM/yyyy HH:mm', { locale: ptBR })}
+                  </dd>
                 </div>
               </dl>
             </article>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+
+// AvailableCollectionsCard - Coletas disponíveis com paginação (5 por página)
+function AvailableCollectionsCard({
+  schedules,
+  userRole,
+  hasBaseLocation,
+}: {
+  schedules: CollectionSchedule[];
+  userRole: string;
+  hasBaseLocation: boolean;
+}) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 5;
+
+  // Filter available schedules: PENDING without collectorId
+  const availableSchedules = schedules.filter(
+    (s) => s.status === 'PENDING' && !s.collectorId
+  );
+
+  const totalPages = Math.ceil(availableSchedules.length / itemsPerPage);
+  const paginatedSchedules = availableSchedules.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const acceptMutation = useMutation({
+    mutationFn: (id: string) => schedulesApi.accept(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['dashboardStats'] });
+      queryClient.invalidateQueries({ queryKey: ['schedules'] });
+      queryClient.invalidateQueries({ queryKey: ['collectorSchedules'] });
+      queryClient.invalidateQueries({ queryKey: ['records'] });
+      queryClient.invalidateQueries({ queryKey: ['collectorDashboardStats'] });
+      toast.success('Coleta aceita!');
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Erro ao aceitar coleta');
+    },
+  });
+
+  const handleAccept = (scheduleId: string) => {
+    if (!hasBaseLocation) {
+      toast.error('Cadastre sua localização-base no perfil antes de realizar coletas.');
+      router.push('/profile');
+      return;
+    }
+    if (confirm('Aceitar esta coleta? Você será atribuído como coletor responsável.')) {
+      acceptMutation.mutate(scheduleId);
+    }
+  };
+
+  const handleViewRoute = (schedule: CollectionSchedule) => {
+    const lat = schedule.collectionPointLatitude;
+    const lng = schedule.collectionPointLongitude;
+    if (lat != null && lng != null) {
+      const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } else {
+      toast.error('Coordenadas do ponto de coleta não disponíveis');
+    }
+  };
+
+  const formatAddress = (schedule: CollectionSchedule) => {
+    const parts = [
+      schedule.collectionPointAddress,
+      schedule.collectionPointNeighborhood,
+      schedule.collectionPointCity,
+      schedule.collectionPointState,
+    ].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : 'Endereço não disponível';
+  };
+
+  if (availableSchedules.length === 0) {
+    return (
+      <div className="card">
+        <div className="card-header">
+          <h3 className="text-lg font-semibold text-gray-900">Coletas Disponíveis</h3>
+        </div>
+        <div className="card-body p-4">
+          <p className="py-6 text-center text-base text-gray-600">Nenhuma coleta disponível no momento</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h3 className="text-lg font-semibold text-gray-900">Coletas Disponíveis</h3>
+      </div>
+      <div className="card-body p-4">
+        <div className="space-y-3">
+          {paginatedSchedules.map((schedule) => (
+            <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <p className="min-w-0 break-words text-base font-semibold text-gray-900">{schedule.collectionPointName}</p>
+                <span className="badge badge-gray">Disponível</span>
+              </div>
+              <p className="mt-1 text-sm text-gray-600">{formatAddress(schedule)}</p>
+              <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 text-sm">
+                <div>
+                  <dt className="text-sm text-gray-600">Data</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
+                    {schedule.isToday && <span className="ml-2 badge-info">Hoje</span>}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-gray-600">Horário</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-gray-600">Volume Estimado</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-gray-600">Distância</dt>
+                  <dd className="mt-0.5 break-words font-medium text-gray-900">
+                    {schedule.distanceKm != null ? `${schedule.distanceKm.toFixed(1)} km` : 'Não disponível'}
+                  </dd>
+                </div>
+              </dl>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  onClick={() => handleViewRoute(schedule)}
+                  disabled={schedule.collectionPointLatitude == null || schedule.collectionPointLongitude == null}
+                  className="btn-outline min-h-10"
+                  title={schedule.collectionPointLatitude == null || schedule.collectionPointLongitude == null ? 'Coordenadas não disponíveis' : undefined}
+                >
+                  <MapPin className="w-4 h-4 mr-2" />
+                  Visualizar Rota
+                </button>
+                <button
+                  onClick={() => handleAccept(schedule.id)}
+                  disabled={acceptMutation.isPending || !hasBaseLocation}
+                  className="btn btn-success min-h-10"
+                >
+                  <CheckCheck className="w-4 h-4 mr-2" />
+                  {acceptMutation.isPending ? 'Aceitando...' : 'Aceitar Coleta'}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+        {totalPages > 1 && (
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="btn-outline text-sm"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-sm text-gray-600">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="btn-outline text-sm"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -352,37 +550,179 @@ function EstablishmentStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
   );
 }
 
-function CollectorStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
+interface MonthlyFilterProps {
+  selectedMonth: number;
+  selectedYear: number;
+  onMonthChange: (month: number) => void;
+  onYearChange: (year: number) => void;
+  label?: string;
+  showLabel?: boolean;
+}
+
+function MonthlyFilter({ selectedMonth, selectedYear, onMonthChange, onYearChange, label, showLabel = true }: MonthlyFilterProps) {
+  const monthLabels = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+  const currentYear = new Date().getFullYear();
+
   return (
-    <section aria-label="Resumo do coletor" className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <StatsCard
-        title="Agendamentos Hoje"
-        value={stats.todaySchedules}
-        icon={<Calendar className="w-6 h-6" />}
-        color="text-blue-600"
-        bgColor="bg-blue-100"
-      />
-      <StatsCard
-        title="Em Andamento"
-        value={stats.inProgressSchedules}
-        icon={<Truck className="w-6 h-6" />}
-        color="text-orange-600"
-        bgColor="bg-orange-100"
-      />
-      <StatsCard
-        title="Concluídos"
-        value={stats.completedSchedules}
-        icon={<CheckCircle className="w-6 h-6" />}
-        color="text-green-600"
-        bgColor="bg-green-100"
-      />
-      <StatsCard
-        title="Volume no Mês"
-        value={`${(stats.monthVolume || 0).toLocaleString('pt-BR')} L`}
-        icon={<Package className="w-6 h-6" />}
-        color="text-teal-600"
-        bgColor="bg-teal-100"
-      />
+    <div className="flex flex-wrap items-center gap-2">
+      {showLabel && label && <span className="text-sm font-medium text-gray-600">{label}:</span>}
+      <select
+        value={selectedMonth}
+        onChange={(e) => onMonthChange(Number(e.target.value))}
+        className="input input-sm w-auto"
+        aria-label="Mês"
+      >
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+          <option key={month} value={month}>
+            {monthLabels[month - 1]}
+          </option>
+        ))}
+      </select>
+      <select
+        value={selectedYear}
+        onChange={(e) => onYearChange(Number(e.target.value))}
+        className="input input-sm w-auto"
+        aria-label="Ano"
+      >
+        {Array.from({ length: 5 }, (_, i) => currentYear - i).map((year) => (
+          <option key={year} value={year}>
+            {year}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+interface CollectorStatsGridProps {
+  collectorStats?: CollectorDashboardStatsDTO;
+  // Shared filter (for "Minhas Últimas Coletas")
+  selectedMonth: number;
+  selectedYear: number;
+  onMonthChange: (month: number) => void;
+  onYearChange: (year: number) => void;
+  // Independent filter for "Coletas por Mês"
+  monthlyCollectionsMonth: number;
+  monthlyCollectionsYear: number;
+  onMonthlyCollectionsMonthChange: (month: number) => void;
+  onMonthlyCollectionsYearChange: (year: number) => void;
+  monthlyCollectionsStats?: CollectorDashboardStatsDTO;
+  // Independent filter for "Volume Coletado por Mês"
+  monthlyVolumeMonth: number;
+  monthlyVolumeYear: number;
+  onMonthlyVolumeMonthChange: (month: number) => void;
+  onMonthlyVolumeYearChange: (year: number) => void;
+  monthlyVolumeStats?: CollectorDashboardStatsDTO;
+}
+
+function CollectorStatsGrid({
+  collectorStats,
+   selectedMonth,
+   selectedYear,
+   onMonthChange,
+   onYearChange,
+  monthlyCollectionsMonth,
+  monthlyCollectionsYear,
+  onMonthlyCollectionsMonthChange,
+  onMonthlyCollectionsYearChange,
+  monthlyCollectionsStats,
+  monthlyVolumeMonth,
+  monthlyVolumeYear,
+  onMonthlyVolumeMonthChange,
+  onMonthlyVolumeYearChange,
+  monthlyVolumeStats,
+}: CollectorStatsGridProps) {
+  return (
+    <section aria-label="Resumo do coletor" className="space-y-4">
+      {collectorStats && (
+        <>
+          {/* Stats Cards - 4 cards in 2x2 grid */}
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {/* Card 1: Total de Coletas (overall total) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Total de Coletas</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">{collectorStats.totalCollections}</p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-purple-100">
+                    <div className="text-purple-600"><CheckCircle className="w-6 h-6" /></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Coletas por Mês (with independent filter) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Coletas por Mês</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
+                      {monthlyCollectionsStats?.monthlyCollections ?? 0}
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-purple-100">
+                    <div className="text-purple-600"><CheckCircle className="w-6 h-6" /></div>
+                  </div>
+                </div>
+                <MonthlyFilter
+                  selectedMonth={monthlyCollectionsMonth}
+                  selectedYear={monthlyCollectionsYear}
+                  onMonthChange={onMonthlyCollectionsMonthChange}
+                  onYearChange={onMonthlyCollectionsYearChange}
+                  showLabel={false}
+                />
+              </div>
+            </div>
+
+            {/* Card 3: Volume Coletado (overall total) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Volume Coletado</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
+                      {collectorStats.totalVolume?.toLocaleString('pt-BR') ?? '0'} L
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-green-100">
+                    <div className="text-green-600"><Package className="w-6 h-6" /></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 4: Volume Coletado por Mês (with independent filter) */}
+            <div className="card">
+              <div className="card-body p-4 sm:p-6">
+                <div className="flex min-w-0 items-center justify-between gap-3 mb-4">
+                  <div>
+                    <p className="text-base font-medium text-gray-600">Volume Coletado por Mês</p>
+                    <p className="mt-1 break-words text-2xl font-bold text-gray-900 sm:text-3xl">
+                      {monthlyVolumeStats?.monthlyVolume?.toLocaleString('pt-BR') ?? '0'} L
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl p-2 sm:p-3 bg-green-100">
+                    <div className="text-green-600"><Package className="w-6 h-6" /></div>
+                  </div>
+                </div>
+                <MonthlyFilter
+                  selectedMonth={monthlyVolumeMonth}
+                  selectedYear={monthlyVolumeYear}
+                  onMonthChange={onMonthlyVolumeMonthChange}
+                  onYearChange={onMonthlyVolumeYearChange}
+                  showLabel={false}
+                />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -390,6 +730,16 @@ function CollectorStatsGrid({ stats }: { stats: DashboardStatsDTO }) {
 export default function DashboardPage() {
   const { user } = useAuth();
   const hasBaseLocation = Boolean(user?.baseLocationAddress?.trim());
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1);
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+
+  // Independent filter states for "Coletas por Mês" card
+  const [monthlyCollectionsMonth, setMonthlyCollectionsMonth] = useState(() => new Date().getMonth() + 1);
+  const [monthlyCollectionsYear, setMonthlyCollectionsYear] = useState(() => new Date().getFullYear());
+
+  // Independent filter states for "Volume Coletado por Mês" card
+  const [monthlyVolumeMonth, setMonthlyVolumeMonth] = useState(() => new Date().getMonth() + 1);
+  const [monthlyVolumeYear, setMonthlyVolumeYear] = useState(() => new Date().getFullYear());
 
   const { data: statsData, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboardStats'],
@@ -413,7 +763,31 @@ export default function DashboardPage() {
     },
   });
 
+  // Collector dashboard stats with shared month/year filters (for "Minhas Últimas Coletas")
+  const { data: collectorStatsData } = useQuery({
+    queryKey: ['collectorDashboardStats', selectedMonth, selectedYear],
+    queryFn: () => dashboardApi.getCollectorStats(selectedMonth, selectedYear),
+    enabled: user?.role === 'COLLECTOR',
+  });
+
+  // Independent query for "Coletas por Mês" card
+  const { data: monthlyCollectionsData } = useQuery({
+    queryKey: ['collectorMonthlyCollections', monthlyCollectionsMonth, monthlyCollectionsYear],
+    queryFn: () => dashboardApi.getCollectorStats(monthlyCollectionsMonth, monthlyCollectionsYear),
+    enabled: user?.role === 'COLLECTOR',
+  });
+
+  // Independent query for "Volume Coletado por Mês" card
+  const { data: monthlyVolumeData } = useQuery({
+    queryKey: ['collectorMonthlyVolume', monthlyVolumeMonth, monthlyVolumeYear],
+    queryFn: () => dashboardApi.getCollectorStats(monthlyVolumeMonth, monthlyVolumeYear),
+    enabled: user?.role === 'COLLECTOR',
+  });
+
   const stats = statsData?.data as DashboardStatsDTO | undefined;
+  const collectorStats = collectorStatsData?.data as CollectorDashboardStatsDTO | undefined;
+  const monthlyCollectionsStats = monthlyCollectionsData?.data as CollectorDashboardStatsDTO | undefined;
+  const monthlyVolumeStats = monthlyVolumeData?.data as CollectorDashboardStatsDTO | undefined;
   const allSchedules = schedulesData?.data || [];
   const allRecords = recordsData?.data || [];
 
@@ -425,6 +799,11 @@ export default function DashboardPage() {
     // The collector endpoint includes both assigned schedules and available pending ones.
     userSchedules = allSchedules;
     userRecords = allRecords.filter((r: CollectionRecord) => r.collectorId === user.id);
+    // Further filter records by selected month/year for "Minhas Últimas Coletas"
+    userRecords = userRecords.filter((r: CollectionRecord) => {
+      const recordDate = new Date(r.collectionDate);
+      return recordDate.getMonth() + 1 === selectedMonth && recordDate.getFullYear() === selectedYear;
+    });
   } else if (user?.role === 'ESTABLISHMENT') {
     // For establishment, we'd need to filter by their points
     // For now, show all - the backend stats already filter
@@ -478,7 +857,25 @@ export default function DashboardPage() {
         <>
           {user?.role === 'ADMIN' && <AdminStatsGrid stats={stats} />}
           {user?.role === 'ESTABLISHMENT' && <EstablishmentStatsGrid stats={stats} />}
-          {user?.role === 'COLLECTOR' && <CollectorStatsGrid stats={stats} />}
+          {user?.role === 'COLLECTOR' && (
+            <CollectorStatsGrid
+              collectorStats={collectorStats}
+              selectedMonth={selectedMonth}
+              selectedYear={selectedYear}
+              onMonthChange={setSelectedMonth}
+              onYearChange={setSelectedYear}
+              monthlyCollectionsMonth={monthlyCollectionsMonth}
+              monthlyCollectionsYear={monthlyCollectionsYear}
+              onMonthlyCollectionsMonthChange={setMonthlyCollectionsMonth}
+              onMonthlyCollectionsYearChange={setMonthlyCollectionsYear}
+              monthlyCollectionsStats={monthlyCollectionsStats}
+              monthlyVolumeMonth={monthlyVolumeMonth}
+              monthlyVolumeYear={monthlyVolumeYear}
+              onMonthlyVolumeMonthChange={setMonthlyVolumeMonth}
+              onMonthlyVolumeYearChange={setMonthlyVolumeYear}
+              monthlyVolumeStats={monthlyVolumeStats}
+            />
+          )}
         </>
       )}
 
@@ -489,7 +886,25 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {user?.role !== 'ADMIN' && (
+      {user?.role === 'COLLECTOR' && (
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-1 xl:gap-6">
+          <AvailableCollectionsCard
+            schedules={userSchedules}
+            userRole={user?.role || ''}
+            hasBaseLocation={hasBaseLocation}
+          />
+          <RecentRecords records={userRecords} userRole={user?.role || ''} />
+        </div>
+      )}
+
+      {user?.role === 'ESTABLISHMENT' && (
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 xl:gap-6">
+          <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} hasBaseLocation={hasBaseLocation} />
+          <RecentRecords records={userRecords} userRole={user?.role || ''} />
+        </div>
+      )}
+
+      {user?.role === 'CLIENT' && (
         <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 xl:gap-6">
           <RecentSchedules schedules={userSchedules} userRole={user?.role || ''} hasBaseLocation={hasBaseLocation} />
           <RecentRecords records={userRecords} userRole={user?.role || ''} />

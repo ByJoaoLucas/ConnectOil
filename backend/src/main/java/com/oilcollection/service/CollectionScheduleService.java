@@ -11,6 +11,7 @@ import com.oilcollection.repository.CollectionRecordRepository;
 import com.oilcollection.repository.CollectionScheduleRepository;
 import com.oilcollection.repository.UserRepository;
 import com.oilcollection.service.CollectionProximityService;
+import com.oilcollection.service.GeoCoordinate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -150,8 +151,26 @@ public class CollectionScheduleService {
                     log.warn("{} Coletor não encontrado: {}", LOG_PREFIX, collectorId);
                     return new ResourceNotFoundException("Collector", "id", collectorId);
                 });
-        return scheduleRepository.findByCollectorOrAvailable(collector, CollectionSchedule.ScheduleStatus.PENDING)
-                .stream().map(CollectionScheduleDTO::fromEntity).toList();
+        List<CollectionSchedule> schedules = scheduleRepository.findByCollectorOrAvailable(collector, CollectionSchedule.ScheduleStatus.PENDING);
+        List<CollectionScheduleDTO> dtos = schedules.stream().map(CollectionScheduleDTO::fromEntity).toList();
+
+        // Calculate distance for available schedules (no collector assigned) if collector has base location
+        if (collector.getBaseLocationLatitude() != null && collector.getBaseLocationLongitude() != null) {
+            for (CollectionScheduleDTO dto : dtos) {
+                if (dto.getCollectorId() == null && dto.getCollectionPointLatitude() != null && dto.getCollectionPointLongitude() != null) {
+                    try {
+                        double distance = proximityService.distanceKm(
+                                new GeoCoordinate(collector.getBaseLocationLatitude(), collector.getBaseLocationLongitude()),
+                                new GeoCoordinate(dto.getCollectionPointLatitude(), dto.getCollectionPointLongitude())
+                        );
+                        dto.setDistanceKm(distance);
+                    } catch (Exception e) {
+                        log.warn("{} Erro ao calcular distância para agendamento {}: {}", LOG_PREFIX, dto.getId(), e.getMessage());
+                    }
+                }
+            }
+        }
+        return dtos;
     }
 
     // US02 - Get schedules for establishment (only their points)
