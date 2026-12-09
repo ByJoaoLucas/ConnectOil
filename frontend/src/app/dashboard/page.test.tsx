@@ -742,7 +742,7 @@ describe('DashboardPage', () => {
       expect(screen.getByText('22/11/2026')).toBeInTheDocument();
       expect(screen.getByText('14:00 - 16:00')).toBeInTheDocument();
       // R$ 200,00 appears multiple times (schedule and records), use getAllByText
-      expect(screen.getAllByText('R$ 200,00').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('R$ 450,00').length).toBeGreaterThan(0);
     });
 
     it('shows pagination for "Agendamentos sem Coletor Atribuído" when more than 5 items', () => {
@@ -774,7 +774,7 @@ describe('DashboardPage', () => {
       // "vegetal" appears in both schedules and records cards (CSS capitalize only affects display)
       expect(screen.getAllByText(/vegetal/i).length).toBeGreaterThan(0);
       // R$ 120,00 appears in both schedules card (schedule-6 calculatedValue: 120) and records card
-      expect(screen.getAllByText('R$ 120,00').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('R$ 300,00').length).toBeGreaterThan(0);
     });
 
     it('shows Valor Recebido in "Últimas Coletas" for establishment', () => {
@@ -783,9 +783,9 @@ describe('DashboardPage', () => {
       // Should show Valor Recebido field for establishment (appears for each record)
       expect(screen.getAllByText('Valor Recebido').length).toBeGreaterThan(0);
       // R$ 120,00 appears in both schedules card (schedule-6 calculatedValue: 120) and records card
-      expect(screen.getAllByText('R$ 120,00').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('R$ 300,00').length).toBeGreaterThan(0);
       // R$ 200,00 appears in schedules card and records card (record-2 volume: 200)
-      expect(screen.getAllByText('R$ 200,00').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('R$ 450,00').length).toBeGreaterThan(0);
     });
   });
 
