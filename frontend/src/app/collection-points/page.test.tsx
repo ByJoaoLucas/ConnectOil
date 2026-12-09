@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CollectionPointsPage from './page';
 
 // Mock window.confirm to return true in tests
@@ -261,6 +261,81 @@ describe('CollectionPointsPage', () => {
       fireEvent.click(screen.getByText('Novo Ponto'));
 
       expect(screen.getByText('Novo Ponto de Coleta')).toBeInTheDocument();
+    });
+
+    it('submits a valid new collection point with schedule and oil types', async () => {
+      render(<CollectionPointsPage />);
+      fireEvent.click(screen.getByText('Novo Ponto'));
+
+      fireEvent.change(screen.getByPlaceholderText('Nome do ponto de coleta'), {
+        target: { value: 'Ponto Novo' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Rua, número, complemento'), {
+        target: { value: 'Rua Nova, 200' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Bairro'), {
+        target: { value: 'Centro' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Cidade'), {
+        target: { value: 'João Pessoa' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('UF'), {
+        target: { value: 'pb' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('00000-000'), {
+        target: { value: '58000-000' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('1000'), {
+        target: { value: '1000' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Nome do responsável'), {
+        target: { value: 'Maria Silva' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('(00) 00000-0000'), {
+        target: { value: '83999999999' },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
+
+      await waitFor(() => {
+        const createMutationIndex = mockMutateFns.length - 5;
+        expect(mockMutateFns[createMutationIndex]).toHaveBeenCalledWith(expect.objectContaining({
+          name: 'Ponto Novo',
+          neighborhood: 'Centro',
+          state: 'PB',
+          zipCode: '58000-000',
+          capacityLiters: 1000,
+          contactName: 'Maria Silva',
+          contactPhone: '83999999999',
+          operatingHours: expect.stringContaining('"segunda":"08:00-18:00"'),
+          acceptedOilTypes: '["vegetal"]',
+        }));
+      });
+    });
+
+    it('shows validation errors when required fields are missing', async () => {
+      render(<CollectionPointsPage />);
+      fireEvent.click(screen.getByText('Novo Ponto'));
+      fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
+
+      expect(await screen.findByText('Nome deve ter pelo menos 2 caracteres')).toBeInTheDocument();
+      expect(screen.getByText('Bairro é obrigatório')).toBeInTheDocument();
+      expect(screen.getByText('Nome do contato é obrigatório')).toBeInTheDocument();
+      expect(screen.getByText('Telefone do contato é obrigatório')).toBeInTheDocument();
+    });
+
+    it('shows validation errors when no schedule or oil type is selected', async () => {
+      render(<CollectionPointsPage />);
+      fireEvent.click(screen.getByText('Novo Ponto'));
+
+      ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira'].forEach((day) => {
+        fireEvent.click(screen.getByRole('checkbox', { name: day }));
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Óleo Vegetal/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Criar' }));
+
+      expect(await screen.findByText('Pelo menos um dia de funcionamento deve ser selecionado')).toBeInTheDocument();
+      expect(screen.getByText('Pelo menos um tipo de óleo deve ser selecionado')).toBeInTheDocument();
     });
 
     it('opens map confirmation when geocoding returns an approximate location', () => {

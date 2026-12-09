@@ -146,6 +146,16 @@ const buildDefaultSchedule = (): ScheduleMap => ({
   domingo: { enabled: false, open: '08:00', close: '12:00' },
 });
 
+const serializeSchedule = (schedule: ScheduleMap) => {
+  const operatingHours: Record<string, string> = {};
+  DAYS_OF_WEEK.forEach(({ key }) => {
+    if (schedule[key]?.enabled) {
+      operatingHours[key] = `${schedule[key].open}-${schedule[key].close}`;
+    }
+  });
+  return JSON.stringify(operatingHours);
+};
+
 export default function CollectionPointsPage() {
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
@@ -680,34 +690,21 @@ function CollectionPointForm({
       contactName: '',
       contactPhone: '',
       contactEmail: '',
-      operatingHours: '',
-      acceptedOilTypes: '',
+      operatingHours: serializeSchedule(buildDefaultSchedule()),
+      acceptedOilTypes: JSON.stringify(['vegetal']),
     },
   });
 
   useEffect(() => {
     if (initialData) {
-      reset({
-        name: initialData.name || '',
-        description: initialData.description || '',
-        address: initialData.address || '',
-        neighborhood: initialData.neighborhood || '',
-        city: initialData.city || '',
-        state: initialData.state || '',
-        zipCode: initialData.zipCode || '',
-        capacityLiters: initialData.capacityLiters ?? undefined,
-        contactName: initialData.contactName || '',
-        contactPhone: formatPhoneNumber(initialData.contactPhone),
-        contactEmail: initialData.contactEmail || '',
-        operatingHours: initialData.operatingHours || '',
-        acceptedOilTypes: initialData.acceptedOilTypes || '',
-      });
+      let nextSchedule = buildDefaultSchedule();
+      let nextSelectedOils = ['vegetal'];
 
       if (initialData.operatingHours) {
         try {
           const parsed = JSON.parse(initialData.operatingHours);
-          if (parsed && typeof parsed === 'object') {
-            const nextSchedule: ScheduleMap = {
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            nextSchedule = {
               segunda: { enabled: false, open: '08:00', close: '18:00' },
               terca: { enabled: false, open: '08:00', close: '18:00' },
               quarta: { enabled: false, open: '08:00', close: '18:00' },
@@ -726,10 +723,9 @@ function CollectionPointForm({
                 };
               }
             });
-            setSchedules(nextSchedule);
           }
         } catch {
-          setSchedules(buildDefaultSchedule());
+          nextSchedule = buildDefaultSchedule();
         }
       }
 
@@ -737,13 +733,33 @@ function CollectionPointForm({
         try {
           const parsedOils = JSON.parse(initialData.acceptedOilTypes);
           if (Array.isArray(parsedOils)) {
-            setSelectedOils(parsedOils.map(String));
+            nextSelectedOils = parsedOils.map(String);
           }
         } catch {
-          setSelectedOils(['vegetal']);
+          nextSelectedOils = ['vegetal'];
         }
       }
+
+      setSchedules(nextSchedule);
+      setSelectedOils(nextSelectedOils);
+      reset({
+        name: initialData.name || '',
+        description: initialData.description || '',
+        address: initialData.address || '',
+        neighborhood: initialData.neighborhood || '',
+        city: initialData.city || '',
+        state: initialData.state || '',
+        zipCode: initialData.zipCode || '',
+        capacityLiters: initialData.capacityLiters ?? undefined,
+        contactName: initialData.contactName || '',
+        contactPhone: formatPhoneNumber(initialData.contactPhone),
+        contactEmail: initialData.contactEmail || '',
+        operatingHours: serializeSchedule(nextSchedule),
+        acceptedOilTypes: JSON.stringify(nextSelectedOils),
+      });
     } else {
+      const defaultSchedule = buildDefaultSchedule();
+      const defaultOils = ['vegetal'];
       reset({
         name: '',
         description: '',
@@ -756,32 +772,38 @@ function CollectionPointForm({
         contactName: '',
         contactPhone: '',
         contactEmail: '',
-        operatingHours: '',
-        acceptedOilTypes: '',
+        operatingHours: serializeSchedule(defaultSchedule),
+        acceptedOilTypes: JSON.stringify(defaultOils),
       });
-      setSchedules(buildDefaultSchedule());
-      setSelectedOils(['vegetal']);
+      setSchedules(defaultSchedule);
+      setSelectedOils(defaultOils);
     }
   }, [initialData, reset]);
 
   const toggleDay = (dayKey: string) => {
-    setSchedules((prev) => ({
-      ...prev,
-      [dayKey]: { ...prev[dayKey], enabled: !prev[dayKey].enabled },
-    }));
+    const nextSchedule = {
+      ...schedules,
+      [dayKey]: { ...schedules[dayKey], enabled: !schedules[dayKey].enabled },
+    };
+    setSchedules(nextSchedule);
+    setValue('operatingHours', serializeSchedule(nextSchedule), { shouldValidate: true });
   };
 
   const updateDayTime = (dayKey: string, field: 'open' | 'close', value: string) => {
-    setSchedules((prev) => ({
-      ...prev,
-      [dayKey]: { ...prev[dayKey], [field]: value },
-    }));
+    const nextSchedule = {
+      ...schedules,
+      [dayKey]: { ...schedules[dayKey], [field]: value },
+    };
+    setSchedules(nextSchedule);
+    setValue('operatingHours', serializeSchedule(nextSchedule), { shouldValidate: true });
   };
 
   const toggleOilType = (oilValue: string) => {
-    setSelectedOils((prev) =>
-        prev.includes(oilValue) ? prev.filter((item) => item !== oilValue) : [...prev, oilValue]
-    );
+    const nextOils = selectedOils.includes(oilValue)
+      ? selectedOils.filter((item) => item !== oilValue)
+      : [...selectedOils, oilValue];
+    setSelectedOils(nextOils);
+    setValue('acceptedOilTypes', JSON.stringify(nextOils), { shouldValidate: true });
   };
 
   const handleFormSubmit = (rawData: CollectionPointFormData) => {
@@ -831,8 +853,9 @@ function CollectionPointForm({
           </div>
 
           <div>
-            <label className="label">Bairro</label>
-            <input {...register('neighborhood')} className="input" placeholder="Bairro" />
+            <label className="label">Bairro *</label>
+            <input {...register('neighborhood')} className={`input ${errors.neighborhood ? 'input-error' : ''}`} placeholder="Bairro" />
+            {errors.neighborhood && <p className="error-message">{errors.neighborhood.message}</p>}
           </div>
 
           <div>
@@ -853,7 +876,7 @@ function CollectionPointForm({
           </div>
 
           <div>
-            <label className="label">CEP</label>
+            <label className="label">CEP *</label>
             <input
                 {...register('zipCode')}
                 className={`input ${errors.zipCode ? 'input-error' : ''}`}
@@ -869,7 +892,7 @@ function CollectionPointForm({
           </div>
 
           <div>
-            <label className="label">Capacidade (Litros)</label>
+            <label className="label">Capacidade (Litros) *</label>
             <input
                 {...register('capacityLiters')}
                 type="number"
@@ -882,12 +905,13 @@ function CollectionPointForm({
           </div>
 
           <div>
-            <label className="label">Nome do Contato</label>
-            <input {...register('contactName')} className="input" placeholder="Nome do responsável" />
+            <label className="label">Nome do Contato *</label>
+            <input {...register('contactName')} className={`input ${errors.contactName ? 'input-error' : ''}`} placeholder="Nome do responsável" />
+            {errors.contactName && <p className="error-message">{errors.contactName.message}</p>}
           </div>
 
           <div>
-            <label className="label">Telefone do Contato</label>
+            <label className="label">Telefone do Contato *</label>
             <input
                 {...register('contactPhone')}
                 className={`input ${errors.contactPhone ? 'input-error' : ''}`}
@@ -908,7 +932,7 @@ function CollectionPointForm({
           </div>
 
           <div className="md:col-span-2">
-            <label className="label">Horário de Funcionamento</label>
+            <label className="label">Horário de Funcionamento *</label>
             <div className="border border-gray-200 rounded-lg divide-y divide-gray-100 bg-gray-50/50">
               {DAYS_OF_WEEK.map(({ key, label }) => {
                 const day = schedules[key];
@@ -949,10 +973,11 @@ function CollectionPointForm({
                 );
               })}
             </div>
+            {errors.operatingHours && <p className="error-message">{errors.operatingHours.message}</p>}
           </div>
 
           <div className="md:col-span-2">
-            <label className="label">Tipos de Óleo Aceitos</label>
+            <label className="label">Tipos de Óleo Aceitos *</label>
             <div className="flex flex-wrap gap-2 pt-1">
               {OIL_TYPES.map((oil) => {
                 const active = selectedOils.includes(oil.value);
@@ -973,6 +998,7 @@ function CollectionPointForm({
                 );
               })}
             </div>
+            {errors.acceptedOilTypes && <p className="error-message">{errors.acceptedOilTypes.message}</p>}
           </div>
         </div>
 
