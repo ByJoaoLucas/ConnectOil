@@ -163,7 +163,7 @@ function StatsCard({ title, value, icon, color, bgColor }: {
 }
 
 export default function SchedulesPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const isEstablishment = user?.role === 'ESTABLISHMENT';
   const isCollector = user?.role === 'COLLECTOR';
   const isAdmin = user?.role === 'ADMIN';
@@ -196,18 +196,20 @@ export default function SchedulesPage() {
       if (isCollector) return schedulesApi.getMySchedules();
       return schedulesApi.getAllList();
     },
+    enabled: !authLoading && Boolean(user),
     refetchInterval: isEstablishment ? 5000 : undefined,
   });
 
   const { data: pointsData } = useQuery({
     queryKey: pointsQueryKey,
     queryFn: () => isEstablishment ? collectionPointsApi.getMyPointsList() : collectionPointsApi.getAllList(),
+    enabled: !authLoading && Boolean(user),
   });
 
   const { data: collectorsData } = useQuery({
     queryKey: ['collectors'],
     queryFn: () => usersApi.getCollectors(),
-    enabled: !isEstablishment,
+    enabled: !authLoading && Boolean(user) && !isEstablishment,
   });
 
   // Fetch dashboard stats for ADMIN cards

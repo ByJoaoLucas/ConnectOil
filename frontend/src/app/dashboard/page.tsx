@@ -993,7 +993,7 @@ function CollectorStatsGrid({
 }
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const hasBaseLocation = Boolean(user?.baseLocationAddress?.trim());
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
@@ -1017,6 +1017,7 @@ export default function DashboardPage() {
   const { data: statsData, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboardStats'],
     queryFn: () => dashboardApi.getStats(),
+    enabled: !authLoading && Boolean(user),
     refetchInterval: user?.role === 'ESTABLISHMENT' ? 5000 : undefined,
   });
 
@@ -1027,7 +1028,7 @@ export default function DashboardPage() {
       if (user?.role === 'ESTABLISHMENT') return schedulesApi.getEstablishmentSchedulesList();
       return schedulesApi.getAllList();
     },
-    enabled: Boolean(user),
+    enabled: !authLoading && Boolean(user),
     refetchInterval: user?.role === 'ESTABLISHMENT' ? 5000 : undefined,
   });
 
@@ -1036,55 +1037,56 @@ export default function DashboardPage() {
     queryFn: () => {
       return recordsApi.getAllList();
     },
+    enabled: !authLoading && Boolean(user),
   });
 
   // Collector dashboard stats with shared month/year filters (for "Minhas Últimas Coletas")
   const { data: collectorStatsData } = useQuery({
     queryKey: ['collectorDashboardStats', selectedMonth, selectedYear],
     queryFn: () => dashboardApi.getCollectorStats(selectedMonth, selectedYear),
-    enabled: user?.role === 'COLLECTOR',
+    enabled: !authLoading && user?.role === 'COLLECTOR',
   });
 
   // Independent query for "Coletas por Mês" card
   const { data: monthlyCollectionsData } = useQuery({
     queryKey: ['collectorMonthlyCollections', monthlyCollectionsMonth, monthlyCollectionsYear],
     queryFn: () => dashboardApi.getCollectorStats(monthlyCollectionsMonth, monthlyCollectionsYear),
-    enabled: user?.role === 'COLLECTOR',
+    enabled: !authLoading && user?.role === 'COLLECTOR',
   });
 
   // Independent query for "Volume Coletado por Mês" card
   const { data: monthlyVolumeData } = useQuery({
     queryKey: ['collectorMonthlyVolume', monthlyVolumeMonth, monthlyVolumeYear],
     queryFn: () => dashboardApi.getCollectorStats(monthlyVolumeMonth, monthlyVolumeYear),
-    enabled: user?.role === 'COLLECTOR',
+    enabled: !authLoading && user?.role === 'COLLECTOR',
   });
 
   // Establishment dashboard stats with independent filters
   const { data: establishmentStatsData } = useQuery({
     queryKey: ['establishmentDashboardStats'],
     queryFn: () => dashboardApi.getEstablishmentStats(),
-    enabled: user?.role === 'ESTABLISHMENT',
+    enabled: !authLoading && user?.role === 'ESTABLISHMENT',
   });
 
   // Independent query for Establishment "Total de Coletas por Mês" card
   const { data: estMonthlyCollectionsData } = useQuery({
     queryKey: ['establishmentMonthlyCollections', estMonthlyCollectionsMonth, estMonthlyCollectionsYear],
     queryFn: () => dashboardApi.getEstablishmentStats(estMonthlyCollectionsMonth, estMonthlyCollectionsYear),
-    enabled: user?.role === 'ESTABLISHMENT',
+    enabled: !authLoading && user?.role === 'ESTABLISHMENT',
   });
 
   // Independent query for Establishment "Volume Coletado por Mês" card
   const { data: estMonthlyVolumeData } = useQuery({
     queryKey: ['establishmentMonthlyVolume', estMonthlyVolumeMonth, estMonthlyVolumeYear],
     queryFn: () => dashboardApi.getEstablishmentStats(estMonthlyVolumeMonth, estMonthlyVolumeYear),
-    enabled: user?.role === 'ESTABLISHMENT',
+    enabled: !authLoading && user?.role === 'ESTABLISHMENT',
   });
 
   // New query for Establishment schedules without collector (PENDING only)
   const { data: establishmentSchedulesWithoutCollectorData } = useQuery({
     queryKey: ['establishmentSchedulesWithoutCollector'],
     queryFn: () => schedulesApi.getEstablishmentSchedulesWithoutCollector(),
-    enabled: user?.role === 'ESTABLISHMENT',
+    enabled: !authLoading && user?.role === 'ESTABLISHMENT',
   });
 
   const stats = statsData?.data as DashboardStatsDTO | undefined;

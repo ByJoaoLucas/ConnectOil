@@ -88,6 +88,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 const { useAuth } = require('@/contexts/AuthContext');
+const { useQuery } = require('@tanstack/react-query');
 
 jest.mock('@/lib/api', () => ({
   dashboardApi: { getStats: jest.fn(), getEstablishmentStats: jest.fn() },
@@ -106,7 +107,7 @@ jest.mock('@/lib/api', () => ({
 }));
 
 jest.mock('@tanstack/react-query', () => ({
-  useQuery: ({ queryKey }: { queryKey: string[] }) => {
+  useQuery: jest.fn(({ queryKey }: { queryKey: string[] }) => {
     // Dashboard stats (general)
     if (queryKey[0] === 'dashboardStats') {
       return {
@@ -496,7 +497,7 @@ jest.mock('@tanstack/react-query', () => ({
       },
       isLoading: false,
     };
-  },
+  }),
   useMutation: ({ mutationFn, onSuccess, onError }: {
     mutationFn: (value: string) => Promise<unknown>;
     onSuccess?: (value: unknown) => void;
@@ -554,6 +555,17 @@ describe('DashboardPage', () => {
       isToday: true,
       isOverdue: false,
     };
+  });
+
+  it('waits for authentication before loading admin dashboard totals', () => {
+    useAuth.mockReturnValue({ user: mockAdminUser, isLoading: true });
+
+    render(<DashboardPage />);
+
+    const statsQuery = useQuery.mock.calls.find(
+      ([options]: [{ queryKey: string[] }]) => options.queryKey[0] === 'dashboardStats',
+    );
+    expect(statsQuery?.[0].enabled).toBe(false);
   });
 
   describe('for COLLECTOR role', () => {

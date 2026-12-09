@@ -113,6 +113,7 @@ jest.mock('@/contexts/AuthContext', () => ({
 }));
 
 const { useAuth } = require('@/contexts/AuthContext');
+const { useQuery } = require('@tanstack/react-query');
 
 const mockEstablishmentUser = {
   id: 'user-1',
@@ -206,6 +207,17 @@ describe('SchedulesPage', () => {
       render(<SchedulesPage/>);
 
       expect(screen.getByText('Gerencie seus agendamentos de coleta')).toBeInTheDocument();
+    });
+
+    it('waits for authentication to finish before fetching establishment schedules', () => {
+      useAuth.mockReturnValue({ user: mockEstablishmentUser, isLoading: true });
+
+      render(<SchedulesPage/>);
+
+      const schedulesQuery = useQuery.mock.calls.find(
+        ([options]: [{ queryKey: string[] }]) => options.queryKey[0] === 'schedules' && options.queryKey[1] === 'my',
+      );
+      expect(schedulesQuery?.[0].enabled).toBe(false);
     });
 
     it('opens the create schedule modal for establishment', () => {

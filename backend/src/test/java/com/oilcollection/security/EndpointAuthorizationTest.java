@@ -278,6 +278,13 @@ class EndpointAuthorizationTest {
 
     @Test
     @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
+    void establishmentCanGetMySchedulesList() throws Exception {
+        mockMvc.perform(get("/api/schedules/my-schedules/list"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockOilUser(role = User.UserRole.ESTABLISHMENT)
     void establishmentCanConfirmCollection() throws Exception {
         mockMvc.perform(put("/api/records/{id}/confirm", UUID.randomUUID())
                         .param("confirmationCode", "123456"))
