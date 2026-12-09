@@ -27,6 +27,12 @@ jest.mock('@/contexts/AuthContext', () => ({
   }),
 }));
 
+jest.mock('@/components/DialogProvider', () => ({
+  useDialog: () => ({
+    alert: jest.fn(),
+  }),
+}));
+
 describe('Layout', () => {
   beforeEach(() => {
     pushMock.mockReset();

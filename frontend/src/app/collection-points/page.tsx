@@ -282,19 +282,22 @@ export default function CollectionPointsPage() {
   });
 
   const handleInactivate = async (id: string) => {
-    const confirmed = await confirm({
+    if (await confirm({
       title: 'Inativar ponto de coleta',
       message: 'Tem certeza que deseja inativar este ponto de coleta? Ele não poderá receber novos agendamentos até ser reativado.',
-    });
-    if (confirmed) inactivateMutation.mutate(id);
+      destructive: true,
+    })) {
+      inactivateMutation.mutate(id);
+    }
   };
 
   const handleActivate = async (id: string) => {
-    const confirmed = await confirm({
+    if (await confirm({
       title: 'Reativar ponto de coleta',
       message: 'Tem certeza que deseja reativar este ponto de coleta?',
-    });
-    if (confirmed) activateMutation.mutate(id);
+    })) {
+      activateMutation.mutate(id);
+    }
   };
 
   const handleSubmit = (data: CollectionPointFormData) => {
