@@ -125,6 +125,12 @@ export default function RecordsPage() {
   // Query keys and API based on role
   const recordsQueryKey = isEstablishment ? ['records', 'establishment'] : ['records'];
 
+  // Helper to format date as LocalDateTime string (yyyy-MM-dd'T'HH:mm:ss) for Spring backend
+  const formatLocalDateTime = (date: Date): string => {
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  };
+
   // Fetch confirmed/historical records for ESTABLISHMENT (last 24 months)
   const { data: historyData, isLoading: historyLoading } = useQuery({
     queryKey: isEstablishment ? ['records', 'establishment', 'history'] : ['records'],
@@ -134,8 +140,8 @@ export default function RecordsPage() {
         const start = new Date();
         start.setMonth(start.getMonth() - 24);
         return recordsApi.getEstablishmentHistory(
-          start.toISOString(),
-          end.toISOString()
+          formatLocalDateTime(start),
+          formatLocalDateTime(end)
         );
       }
       return recordsApi.getAllList();
@@ -190,17 +196,15 @@ export default function RecordsPage() {
   // Helper to determine record status based on record fields
   // Records don't have direct schedule status, we infer from record fields
   const getRecordStatus = (record: CollectionRecord): RecordStatus => {
-    // Confirmed: verified by manager, confirmed by establishment, or schedule completed
-    if (record.verifiedByManager || record.establishmentConfirmed || record.scheduleCompleted) {
+    // CONFIRMED: explicitly confirmed by establishment OR verified by manager
+    // scheduleCompleted alone does NOT mean establishment confirmed - it only means collector finished the route
+    if (record.establishmentConfirmed || record.verifiedByManager) {
       return 'CONFIRMED';
     }
-    // Awaiting confirmation: record is from pending confirmations endpoint
-    // (backend sets confirmationCode=null for security, so we track via pendingRecordIds)
-    if (pendingRecordIds.has(record.id)) {
-      return 'AWAITING_CONFIRMATION';
-    }
-    // Awaiting confirmation: has confirmationCode but not yet confirmed/verified
-    if (record.confirmationCode && !record.establishmentConfirmed && !record.scheduleCompleted && !record.verifiedByManager) {
+    // AWAITING_CONFIRMATION: has confirmation code but not yet confirmed/verified
+    // Also covers records from pending endpoint (tracked via pendingRecordIds)
+    if (pendingRecordIds.has(record.id) ||
+        (record.confirmationCode && !record.establishmentConfirmed && !record.verifiedByManager)) {
       return 'AWAITING_CONFIRMATION';
     }
     return 'ALL'; // No confirmation code yet (or not yet collected)
@@ -283,8 +287,9 @@ export default function RecordsPage() {
         <div className="grid min-w-0 gap-4 xl:grid-cols-2">
           {paginatedRecords.map((record: CollectionRecord) => {
           const isVerified = record.verifiedByManager;
-          const isConfirmed = record.establishmentConfirmed || record.scheduleCompleted;
-          const isPendingConfirmation = record.confirmationCode && !isConfirmed && !isVerified;
+          const isConfirmed = record.establishmentConfirmed || record.verifiedByManager;
+          const isPendingConfirmation = (pendingRecordIds.has(record.id) ||
+              (record.confirmationCode && !record.establishmentConfirmed && !record.verifiedByManager));
           const badgeColor = isVerified ? 'badge-success' : isConfirmed ? 'badge-success' : isPendingConfirmation ? 'badge-info' : 'badge-warning';
           const badgeLabel = isVerified ? 'Verificado' : isConfirmed ? 'Confirmada' : isPendingConfirmation ? 'Aguardando Confirmação' : 'Pendente';
           const verificationLabel = isVerified ? 'Sim (Gerente)' : isConfirmed ? 'Sim (Estabelecimento)' : isPendingConfirmation ? 'Pendente (Estabelecimento)' : 'Não';
@@ -425,6 +430,9 @@ export default function RecordsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['records'] });
       queryClient.invalidateQueries({ queryKey: ['collectionPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['records', 'establishment', 'history'] });
+      queryClient.invalidateQueries({ queryKey: ['records', 'establishment', 'pending'] });
+      queryClient.invalidateQueries({ queryKey: ['establishmentPendingConfirmations'] });
       toast.success('Registro de coleta criado com sucesso!');
       setIsModalOpen(false);
     },
@@ -438,6 +446,9 @@ export default function RecordsPage() {
       recordsApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['records'] });
+      queryClient.invalidateQueries({ queryKey: ['records', 'establishment', 'history'] });
+      queryClient.invalidateQueries({ queryKey: ['records', 'establishment', 'pending'] });
+      queryClient.invalidateQueries({ queryKey: ['establishmentPendingConfirmations'] });
       toast.success('Registro atualizado com sucesso!');
       setIsModalOpen(false);
       setEditingRecord(null);
