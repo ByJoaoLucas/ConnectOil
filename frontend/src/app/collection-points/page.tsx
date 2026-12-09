@@ -488,13 +488,15 @@ export default function CollectionPointsPage() {
                         </div>
                       </dl>
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
-                        <Link
-                          href={`/collection-points/${point.id}`}
-                          className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
-                        >
-                          <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Detalhes
-                        </Link>
+                        {!isEstablishment && (
+                          <Link
+                            href={`/collection-points/${point.id}`}
+                            className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                          >
+                            <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Detalhes
+                          </Link>
+                        )}
                         {!isEstablishment || point.status !== 'PENDING_APPROVAL' ? (
                           <button
                             type="button"

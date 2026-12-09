@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { schedulesApi, collectionPointsApi, usersApi, dashboardApi } from '@/lib/api';
@@ -23,6 +23,8 @@ import {
   MoreVertical,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Tag,
   Timer,
   AlertTriangle,
@@ -174,6 +176,8 @@ export default function SchedulesPage() {
   const [cancelScheduleId, setCancelScheduleId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [acceptingSchedule, setAcceptingSchedule] = useState<CollectionSchedule | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 6;
   const queryClient = useQueryClient();
   const { confirm } = useDialog();
 
@@ -241,6 +245,315 @@ export default function SchedulesPage() {
     const matchesDate = !dateFilter || schedule.scheduledDate === dateFilter;
     return matchesSearch && matchesStatus && matchesDate;
   });
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, dateFilter]);
+
+  // Sort by createdAt desc for ESTABLISHMENT (newest first)
+  const sortedSchedules = isEstablishment
+    ? [...filteredSchedules].sort((a, b) =>
+        new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      )
+    : filteredSchedules;
+
+  // Pagination for ESTABLISHMENT
+  const totalPages = isEstablishment ? Math.ceil(sortedSchedules.length / ITEMS_PER_PAGE) : 1;
+  const startIndex = isEstablishment ? (currentPage - 1) * ITEMS_PER_PAGE : 0;
+  const paginatedSchedules = isEstablishment
+    ? sortedSchedules.slice(startIndex, startIndex + ITEMS_PER_PAGE)
+    : sortedSchedules;
+
+  // Render content based on state (extracted to avoid complex ternary in JSX)
+  const renderContent = () => {
+    if (schedulesLoading) {
+      return (
+        <div className="flex items-center justify-center h-64">
+          <div className="spinner w-8 h-8"></div>
+        </div>
+      );
+    }
+    if (sortedSchedules.length === 0) {
+      return (
+        <div className="py-8 text-center text-gray-600">
+          <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
+          <p className="text-lg font-medium">Nenhum agendamento encontrado</p>
+          <p className="mt-1 text-base">
+            {isEstablishment
+              ? 'Você ainda não possui agendamentos. Cadastre um novo agendamento para seus pontos.'
+              : 'Tente ajustar os filtros ou cadastre um novo agendamento'}
+          </p>
+        </div>
+      );
+    }
+    if (paginatedSchedules.length === 0) {
+      return (
+        <div className="py-8 text-center text-gray-600">
+          <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
+          <p className="text-lg font-medium">Nenhum agendamento nesta página</p>
+          <button
+            type="button"
+            onClick={() => setCurrentPage(1)}
+            className="btn-primary mt-4"
+          >
+            Ir para a primeira página
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-4">
+        <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+          {paginatedSchedules.map((schedule: CollectionSchedule) => {
+            return (
+              <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="break-words text-lg font-semibold text-gray-900">
+                    {schedule.collectionPointName}
+                  </h2>
+                  <p className="mt-1 break-words text-sm text-gray-500">
+                    {[schedule.collectionPointAddress, schedule.collectionPointNeighborhood,
+                      [schedule.collectionPointCity, schedule.collectionPointState].filter(Boolean).join('/')].filter(Boolean).join(', ')}
+                  </p>
+                </div>
+                <span className={`badge shrink-0 ${SCHEDULE_STATUS_COLORS[schedule.status as ScheduleStatus]}`}>
+                  {SCHEDULE_STATUS_LABELS[schedule.status as ScheduleStatus]}
+                </span>
+              </div>
+              <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
+                <div className="col-span-2 sm:col-span-1">
+                  <dt className="text-gray-600">Coletor</dt>
+                  <dd className="break-words font-medium text-gray-900">{schedule.collectorName || 'Não atribuído'}</dd>
+                  {schedule.collectorEmail && (
+                    <dd className="break-all text-sm text-gray-600">
+                      <a href={`mailto:${schedule.collectorEmail}`} className="hover:text-primary-700">
+                        {schedule.collectorEmail}
+                      </a>
+                    </dd>
+                  )}
+                  {schedule.collectorPhoneNumber && (
+                    <dd className="text-sm text-gray-600">
+                      <a href={`tel:${schedule.collectorPhoneNumber.replace(/\D/g, '')}`} className="hover:text-primary-700">
+                        {schedule.collectorPhoneNumber}
+                      </a>
+                    </dd>
+                  )}
+                </div>
+                <div>
+                  <dt className="text-gray-600">Data</dt>
+                  <dd className="font-medium text-gray-900">
+                    {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
+                  </dd>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {schedule.isToday && <span className="badge-info">Hoje</span>}
+                    {schedule.isOverdue && !['COMPLETED', 'CANCELLED'].includes(schedule.status) && (
+                      <span className="badge-danger">Atrasado</span>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <dt className="text-gray-600">Horário</dt>
+                  <dd className="font-medium text-gray-900">
+                    {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
+                  </dd>
+                </div>
+                {isEstablishment && schedule.saleType && (
+                  <div>
+                    <dt className="text-gray-600">Tipo</dt>
+                    <dd>
+                      <span className={`badge ${schedule.saleType === 'SALE' ? 'bg-green-100 text-green-800' : 'bg-purple-100 text-purple-800'}`}>
+                        {schedule.saleType === 'SALE' ? 'Venda' : 'Troca'}
+                      </span>
+                    </dd>
+                  </div>
+                )}
+                {isEstablishment && (
+                  <div>
+                    <dt className="text-gray-600">Janela</dt>
+                    <dd className="break-words font-medium text-gray-900">{getTimeWindowLabel(schedule.timeWindow)}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-gray-600">Volume estimado</dt>
+                  <dd className="font-medium text-gray-900">
+                    {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}
+                  </dd>
+                </div>
+                {isEstablishment && schedule.calculatedValue !== undefined && schedule.calculatedValue !== null && (
+                  <div>
+                    <dt className="text-gray-600">Valor Estimado</dt>
+                    <dd className="font-medium text-gray-900 text-green-700">
+                      R$ {schedule.calculatedValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </dd>
+                  </div>
+                )}
+                <div className="col-span-2">
+                  <dt className="text-gray-600">Observações</dt>
+                  <dd className="break-words text-gray-900">{schedule.notes || 'Nenhuma observação'}</dd>
+                </div>
+              </dl>
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+                <Link
+                  href={`/schedules/${schedule.id}`}
+                  className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                  title="Ver detalhes"
+                >
+                  <Calendar className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Detalhes
+                </Link>
+                {/* Botão "Aceitar Coleta" para COLLECTOR em agendamentos PENDING sem coletor */}
+                {isCollector &&
+                  schedule.status === 'PENDING' &&
+                  !schedule.collectorId &&
+                  (
+                    <button
+                      type="button"
+                      onClick={() => handleAccept(schedule)}
+                      className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
+                      title="Aceitar Coleta"
+                    >
+                      <CheckCircle2 className="mr-2 h-4 w-4" />
+                      Aceitar coleta
+                    </button>
+                  )}
+                {/* Botão Confirmar: apenas ADMIN ou COLLECTOR dono do agendamento */}
+                {schedule.status === 'PENDING' &&
+                  schedule.collectorId &&
+                  (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
+                    <button
+                      type="button"
+                      onClick={() => handleConfirm(schedule.id)}
+                      className="btn-outline min-h-11 flex-1 text-sm text-blue-700 hover:bg-blue-50 sm:flex-none"
+                      title="Confirmar"
+                    >
+                      <CheckCircle className="mr-2 h-4 w-4" />
+                      Confirmar
+                    </button>
+                  )}
+                {/* Botão Iniciar Deslocamento: ADMIN ou COLLECTOR dono - para status CONFIRMED ou ASSIGNED (Atribuída) */}
+                {(schedule.status === 'CONFIRMED' || schedule.status === 'ASSIGNED') &&
+                  (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
+                    <button
+                      type="button"
+                      onClick={() => handleStart(schedule.id)}
+                      className="btn-outline min-h-11 flex-1 text-sm text-yellow-700 hover:bg-yellow-50 sm:flex-none"
+                      title="Iniciar Deslocamento (A caminho)"
+                    >
+                      <Truck className="mr-2 h-4 w-4" />
+                      Iniciar deslocamento
+                    </button>
+                  )}
+                {/* Botão Concluir Coleta: ADMIN ou COLLECTOR dono - para status IN_PROGRESS (A caminho) */}
+                {schedule.status === 'IN_PROGRESS' &&
+                  (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
+                    <button
+                      type="button"
+                      onClick={() => handleComplete(schedule.id)}
+                      className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
+                      title="Concluir Coleta"
+                    >
+                      <CheckCircle className="mr-2 h-4 w-4" />
+                      Concluir coleta
+                    </button>
+                  )}
+                {/* Botão Cancelar: ESTABLISHMENT só PENDING/ASSIGNED/CONFIRMED; COLLECTOR/ADMIN conforme regras atuais */}
+                {((isEstablishment && ['PENDING', 'ASSIGNED', 'CONFIRMED'].includes(schedule.status)) ||
+                  (!isEstablishment && ['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(schedule.status))) && (
+                  <button
+                    type="button"
+                    onClick={() => handleCancel(schedule.id)}
+                    className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none"
+                    title="Cancelar"
+                  >
+                    <XCircle className="mr-2 h-4 w-4" />
+                    Cancelar
+                  </button>
+                )}
+                {/* Botão Editar: apenas ADMIN */}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(schedule)}
+                    className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
+                    title="Editar"
+                    disabled={['COMPLETED', 'CANCELLED'].includes(schedule.status)}
+                  >
+                    <Edit className="mr-2 h-4 w-4" />
+                    Editar
+                  </button>
+                )}
+                {/* Botão Excluir: apenas ADMIN */}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(schedule.id)}
+                    className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none"
+                    title="Excluir"
+                    disabled={schedule.status === 'COMPLETED'}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Excluir
+                  </button>
+                )}
+              </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Pagination Controls for ESTABLISHMENT */}
+        {isEstablishment && totalPages > 1 && (
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t border-gray-200 bg-gray-50 rounded-lg">
+            <div className="text-sm text-gray-600">
+              Mostrando {Math.min(startIndex + ITEMS_PER_PAGE, sortedSchedules.length)} de {sortedSchedules.length} agendamentos
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+                className="btn-outline text-sm px-3 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label="Página anterior"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                Anterior
+              </button>
+              <div className="flex items-center gap-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => setCurrentPage(page)}
+                    className={`w-8 h-8 rounded-lg text-sm font-medium transition-colors ${
+                      page === currentPage
+                        ? 'bg-primary-600 text-white'
+                        : 'text-gray-600 hover:bg-gray-200'
+                    }`}
+                    aria-label={`Página ${page}`}
+                    aria-current={page === currentPage ? 'page' : undefined}
+                  >
+                    {page}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+                className="btn-outline text-sm px-3 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label="Próxima página"
+              >
+                Próxima
+                <ChevronRight className="w-4 h-4 ml-1" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const createMutation = useMutation({
     mutationFn: (data: ScheduleFormData) => schedulesApi.create(data),
@@ -513,209 +826,7 @@ export default function SchedulesPage() {
 
       <div className="card">
         <div className="card-body min-w-0 p-4">
-          {schedulesLoading ? (
-            <div className="flex items-center justify-center h-64">
-              <div className="spinner w-8 h-8"></div>
-            </div>
-          ) : filteredSchedules.length === 0 ? (
-            <div className="py-8 text-center text-gray-600">
-              <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-300" aria-hidden="true" />
-              <p className="text-lg font-medium">Nenhum agendamento encontrado</p>
-              <p className="mt-1 text-base">
-                {isEstablishment
-                  ? 'Você ainda não possui agendamentos. Cadastre um novo agendamento para seus pontos.'
-                  : 'Tente ajustar os filtros ou cadastre um novo agendamento'}
-              </p>
-            </div>
-          ) : (
-            <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-              {filteredSchedules.map((schedule: CollectionSchedule) => (
-                <article key={schedule.id} className="min-w-0 rounded-lg border border-gray-200 p-4">
-                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="break-words text-lg font-semibold text-gray-900">
-                        {schedule.collectionPointName}
-                      </h2>
-                      <p className="mt-1 break-words text-sm text-gray-500">
-                        {[schedule.collectionPointAddress, schedule.collectionPointNeighborhood,
-                          [schedule.collectionPointCity, schedule.collectionPointState].filter(Boolean).join('/')].filter(Boolean).join(', ')}
-                      </p>
-                    </div>
-                    <span className={`badge shrink-0 ${SCHEDULE_STATUS_COLORS[schedule.status as ScheduleStatus]}`}>
-                      {SCHEDULE_STATUS_LABELS[schedule.status as ScheduleStatus]}
-                    </span>
-                  </div>
-                  <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 text-base">
-                    <div className="col-span-2 sm:col-span-1">
-                      <dt className="text-gray-600">Coletor</dt>
-                      <dd className="break-words font-medium text-gray-900">{schedule.collectorName || 'Não atribuído'}</dd>
-                      {schedule.collectorEmail && (
-                        <dd className="break-all text-sm text-gray-600">
-                          <a href={`mailto:${schedule.collectorEmail}`} className="hover:text-primary-700">
-                            {schedule.collectorEmail}
-                          </a>
-                        </dd>
-                      )}
-                      {schedule.collectorPhoneNumber && (
-                        <dd className="text-sm text-gray-600">
-                          <a href={`tel:${schedule.collectorPhoneNumber.replace(/\D/g, '')}`} className="hover:text-primary-700">
-                            {schedule.collectorPhoneNumber}
-                          </a>
-                        </dd>
-                      )}
-                    </div>
-                    <div>
-                      <dt className="text-gray-600">Data</dt>
-                      <dd className="font-medium text-gray-900">
-                        {format(parseLocalDate(schedule.scheduledDate), 'dd/MM/yyyy', { locale: ptBR })}
-                      </dd>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {schedule.isToday && <span className="badge-info">Hoje</span>}
-                        {schedule.isOverdue && !['COMPLETED', 'CANCELLED'].includes(schedule.status) && (
-                          <span className="badge-danger">Atrasado</span>
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <dt className="text-gray-600">Horário</dt>
-                      <dd className="font-medium text-gray-900">
-                        {schedule.startTime}{schedule.endTime && ` - ${schedule.endTime}`}
-                      </dd>
-                    </div>
-                    {isEstablishment && schedule.saleType && (
-                      <div>
-                        <dt className="text-gray-600">Tipo</dt>
-                        <dd>
-                          <span className={`badge ${schedule.saleType === 'SALE' ? 'bg-green-100 text-green-800' : 'bg-purple-100 text-purple-800'}`}>
-                            {schedule.saleType === 'SALE' ? 'Venda' : 'Troca'}
-                          </span>
-                        </dd>
-                      </div>
-                    )}
-                    {isEstablishment && (
-                      <div>
-                        <dt className="text-gray-600">Janela</dt>
-                        <dd className="break-words font-medium text-gray-900">{getTimeWindowLabel(schedule.timeWindow)}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt className="text-gray-600">Volume estimado</dt>
-                      <dd className="font-medium text-gray-900">
-                        {schedule.estimatedVolumeLiters ? `${schedule.estimatedVolumeLiters.toLocaleString('pt-BR')} L` : 'Não informado'}
-                      </dd>
-                    </div>
-                    <div className="col-span-2">
-                      <dt className="text-gray-600">Observações</dt>
-                      <dd className="break-words text-gray-900">{schedule.notes || 'Nenhuma observação'}</dd>
-                    </div>
-                  </dl>
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
-                    <Link
-                      href={`/schedules/${schedule.id}`}
-                      className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
-                      title="Ver detalhes"
-                    >
-                      <Calendar className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Detalhes
-                    </Link>
-                            {/* Botão "Aceitar Coleta" para COLLECTOR em agendamentos PENDING sem coletor */}
-                            {isCollector &&
-                              schedule.status === 'PENDING' &&
-                              !schedule.collectorId &&
-                              (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAccept(schedule)}
-                                  className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
-                                  title="Aceitar Coleta"
-                                >
-                                  <CheckCircle2 className="mr-2 h-4 w-4" />
-                                  Aceitar coleta
-                                </button>
-                              )}
-                            {/* Botão Confirmar: apenas ADMIN ou COLLECTOR dono do agendamento */}
-                            {schedule.status === 'PENDING' &&
-                              schedule.collectorId &&
-                              (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleConfirm(schedule.id)}
-                                  className="btn-outline min-h-11 flex-1 text-sm text-blue-700 hover:bg-blue-50 sm:flex-none"
-                                  title="Confirmar"
-                                >
-                                  <CheckCircle className="mr-2 h-4 w-4" />
-                                  Confirmar
-                                </button>
-                              )}
-                            {/* Botão Iniciar Deslocamento: ADMIN ou COLLECTOR dono - para status CONFIRMED ou ASSIGNED (Atribuída) */}
-                            {(schedule.status === 'CONFIRMED' || schedule.status === 'ASSIGNED') &&
-                              (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleStart(schedule.id)}
-                                  className="btn-outline min-h-11 flex-1 text-sm text-yellow-700 hover:bg-yellow-50 sm:flex-none"
-                                  title="Iniciar Deslocamento (A caminho)"
-                                >
-                                  <Truck className="mr-2 h-4 w-4" />
-                                  Iniciar deslocamento
-                                </button>
-                              )}
-                            {/* Botão Concluir Coleta: ADMIN ou COLLECTOR dono - para status IN_PROGRESS (A caminho) */}
-                            {schedule.status === 'IN_PROGRESS' &&
-                              (isAdmin || (isCollector && schedule.collectorId === user?.id)) && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleComplete(schedule.id)}
-                                  className="btn-outline min-h-11 flex-1 text-sm text-green-700 hover:bg-green-50 sm:flex-none"
-                                  title="Concluir Coleta"
-                                >
-                                  <CheckCircle className="mr-2 h-4 w-4" />
-                                  Concluir coleta
-                                </button>
-                              )}
-                            {/* Botão Cancelar: todos podem cancelar conforme regras de negócio */}
-                            {['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(schedule.status) && (
-                              <button
-                                type="button"
-                                onClick={() => handleCancel(schedule.id)}
-                                className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none"
-                                title="Cancelar"
-                              >
-                                <XCircle className="mr-2 h-4 w-4" />
-                                Cancelar
-                              </button>
-                            )}
-                            {/* Botão Editar: apenas ADMIN */}
-                            {isAdmin && (
-                              <button
-                                type="button"
-                                onClick={() => handleEdit(schedule)}
-                                className="btn-outline min-h-11 flex-1 text-sm sm:flex-none"
-                                title="Editar"
-                                disabled={['COMPLETED', 'CANCELLED'].includes(schedule.status)}
-                              >
-                                <Edit className="mr-2 h-4 w-4" />
-                                Editar
-                              </button>
-                            )}
-                            {/* Botão Excluir: apenas ADMIN */}
-                            {isAdmin && (
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(schedule.id)}
-                                className="btn-outline min-h-11 flex-1 text-sm text-red-700 hover:bg-red-50 sm:flex-none"
-                                title="Excluir"
-                                disabled={schedule.status === 'COMPLETED'}
-                              >
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Excluir
-                              </button>
-                            )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+          {renderContent()}
         </div>
       </div>
 

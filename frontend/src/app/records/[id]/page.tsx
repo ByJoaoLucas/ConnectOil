@@ -147,8 +147,9 @@ export default function RecordDetailPage() {
   }
 
   const activePoints = points.filter((p: CollectionPoint) => p.status === 'ACTIVE');
-  // Consider record completed if: establishment confirmed, schedule completed, OR has confirmation code (pending establishment confirmation)
-  const isCompleted = Boolean(record.establishmentConfirmed || record.scheduleCompleted || record.confirmationCode);
+  // Record is "completed" (read-only) only when explicitly confirmed by establishment or verified by manager
+  // scheduleCompleted or confirmationCode alone do NOT mean completed for establishment users
+  const isCompleted = Boolean(record.establishmentConfirmed || record.verifiedByManager);
 
   // Compute photos array for rendering (handles both string and array from backend)
   const photosArray = record.photos
@@ -176,7 +177,7 @@ export default function RecordDetailPage() {
             if (record.verifiedByManager) {
               statusLabel = 'Verificado';
               statusColor = 'badge-success';
-            } else if (record.establishmentConfirmed || record.scheduleCompleted) {
+            } else if (record.establishmentConfirmed) {
               statusLabel = 'Confirmada';
               statusColor = 'badge-success';
             } else if (record.confirmationCode) {
@@ -195,7 +196,7 @@ export default function RecordDetailPage() {
           <div className="card">
             <div className="card-header flex items-center justify-between">
               <h3 className="text-lg font-semibold text-gray-900">Informações da Coleta</h3>
-              {!isCompleted && (
+              {!(record.establishmentConfirmed || record.verifiedByManager) && (
                 <button
                   onClick={() => setIsEditModalOpen(true)}
                   className="btn-outline text-sm"
@@ -476,8 +477,8 @@ export default function RecordDetailPage() {
                   <p className="text-sm text-green-800">Registro verificado por gerente</p>
                 </div>
               )}
-              {isCompleted && (
-                <p className="text-sm text-gray-500 text-center">Registro somente para leitura após a conclusão.</p>
+              {(record.establishmentConfirmed || record.verifiedByManager) && (
+                <p className="text-sm text-gray-500 text-center">Registro somente para leitura após a confirmação.</p>
               )}
             </div>
           </div>
