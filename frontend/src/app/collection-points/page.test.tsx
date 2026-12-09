@@ -415,7 +415,7 @@ describe('CollectionPointsPage', () => {
       expect(screen.queryByRole('button', { name: 'Excluir' })).not.toBeInTheDocument();
     });
 
-    it('calls inactivate API when Inativar button is clicked', () => {
+    it('calls inactivate API when Inativar button is clicked', async () => {
       // Override mock for ACTIVE point
       require('@tanstack/react-query').useQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
         if (queryKey[0] === 'collectionPoints' && queryKey[1] === 'my') {
@@ -450,14 +450,14 @@ describe('CollectionPointsPage', () => {
 
       // Find the Inativar button and click it (confirm returns true in test env)
       const inactivateButton = screen.getByRole('button', { name: 'Inativar' });
-      act(() => {
+      await act(async () => {
         fireEvent.click(inactivateButton);
       });
 
       expect(mockMutateFns[inactivateMutationIndex]).toHaveBeenCalledWith('point-1');
     });
 
-    it('calls activate API when Reativar button is clicked', () => {
+    it('calls activate API when Reativar button is clicked', async () => {
       // Override mock for INACTIVE point
       require('@tanstack/react-query').useQuery.mockImplementation(({ queryKey }: { queryKey: string[] }) => {
         if (queryKey[0] === 'collectionPoints' && queryKey[1] === 'my') {
@@ -489,7 +489,7 @@ describe('CollectionPointsPage', () => {
 
       // Find the Reativar button and click it (confirm returns true in test env)
       const activateButton = screen.getByRole('button', { name: 'Reativar' });
-      act(() => {
+      await act(async () => {
         fireEvent.click(activateButton);
       });
 

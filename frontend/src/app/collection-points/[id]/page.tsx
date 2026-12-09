@@ -123,19 +123,22 @@ export default function CollectionPointDetailPage() {
   });
 
   const handleInactivate = async () => {
-    const confirmed = await confirm({
+    if (await confirm({
       title: 'Inativar ponto de coleta',
       message: 'Tem certeza que deseja inativar este ponto de coleta? Não será possível criar novos agendamentos enquanto estiver inativo.',
-    });
-    if (confirmed) inactivateMutation.mutate(id);
+      destructive: true,
+    })) {
+      inactivateMutation.mutate(id);
+    }
   };
 
   const handleActivate = async () => {
-    const confirmed = await confirm({
+    if (await confirm({
       title: 'Reativar ponto de coleta',
       message: 'Tem certeza que deseja reativar este ponto de coleta?',
-    });
-    if (confirmed) activateMutation.mutate(id);
+    })) {
+      activateMutation.mutate(id);
+    }
   };
 
   const { data: schedulesData, isLoading: schedulesLoading } = useQuery({

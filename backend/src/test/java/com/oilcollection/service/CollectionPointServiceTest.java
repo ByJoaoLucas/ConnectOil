@@ -6,6 +6,7 @@ import com.oilcollection.exception.LocationConfirmationRequiredException;
 import com.oilcollection.exception.ResourceNotFoundException;
 import com.oilcollection.model.CollectionPoint;
 import com.oilcollection.model.User;
+import com.oilcollection.repository.CollectionScheduleRepository;
 import com.oilcollection.repository.CollectionPointRepository;
 import com.oilcollection.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,6 +37,9 @@ class CollectionPointServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private CollectionScheduleRepository scheduleRepository;
+
+    @Mock
     private AuditLogService auditLogService;
 
     @Mock
@@ -56,6 +60,7 @@ class CollectionPointServiceTest {
     void setUp() {
         lenient().when(httpRequest.getHeader("User-Agent")).thenReturn("test-agent");
         lenient().when(httpRequest.getRemoteAddr()).thenReturn("127.0.0.1");
+        lenient().when(scheduleRepository.sumPendingEstimatedVolumesByPoint(any(), any())).thenReturn(0);
 
         UUID establishmentId = UUID.randomUUID();
         UUID collectorId = UUID.randomUUID();
@@ -361,7 +366,6 @@ class CollectionPointServiceTest {
         testPoint.setStatus(CollectionPoint.PointStatus.ACTIVE);
         when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
         when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(auditLogService.logUpdate(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(null);
 
         // Quando: inativar ponto
         CollectionPointDTO result = pointService.inactivatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent");
@@ -369,7 +373,8 @@ class CollectionPointServiceTest {
         // Então: status deve ser INACTIVE
         assertEquals(CollectionPoint.PointStatus.INACTIVE, result.getStatus());
         verify(pointRepository).save(argThat(p -> p.getStatus() == CollectionPoint.PointStatus.INACTIVE));
-        verify(auditLogService).logUpdate(eq("CollectionPoint"), eq(testPoint.getId().toString()), any(), any(), eq("127.0.0.1"), eq("test-agent"), eq("inactivate"), eq(testEstablishment.getId().toString()), isNull());
+        verify(auditLogService).logUpdate(eq("COLLECTION_POINT"), eq(testPoint.getId()), eq(testEstablishment),
+                anyString(), anyString(), eq("127.0.0.1"), eq("test-agent"));
     }
 
     @Test
@@ -410,7 +415,6 @@ class CollectionPointServiceTest {
         testPoint.setStatus(CollectionPoint.PointStatus.INACTIVE);
         when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
         when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(auditLogService.logUpdate(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(null);
 
         // Quando: reativar ponto
         CollectionPointDTO result = pointService.activatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent");
@@ -418,7 +422,8 @@ class CollectionPointServiceTest {
         // Então: status deve ser ACTIVE
         assertEquals(CollectionPoint.PointStatus.ACTIVE, result.getStatus());
         verify(pointRepository).save(argThat(p -> p.getStatus() == CollectionPoint.PointStatus.ACTIVE));
-        verify(auditLogService).logUpdate(eq("CollectionPoint"), eq(testPoint.getId().toString()), any(), any(), eq("127.0.0.1"), eq("test-agent"), eq("activate"), eq(testEstablishment.getId().toString()), isNull());
+        verify(auditLogService).logUpdate(eq("COLLECTION_POINT"), eq(testPoint.getId()), eq(testEstablishment),
+                anyString(), anyString(), eq("127.0.0.1"), eq("test-agent"));
     }
 
     @Test
@@ -464,7 +469,7 @@ class CollectionPointServiceTest {
                 () -> pointService.inactivatePoint(nonExistentId, testEstablishment, "127.0.0.1", "test-agent"));
 
         // Então: deve lançar ResourceNotFoundException
-        assertTrue(exception.getMessage().contains("Ponto de coleta não encontrado"));
+        assertTrue(exception.getMessage().contains(nonExistentId.toString()));
     }
 
     @Test
@@ -478,7 +483,7 @@ class CollectionPointServiceTest {
                 () -> pointService.activatePoint(nonExistentId, testEstablishment, "127.0.0.1", "test-agent"));
 
         // Então: deve lançar ResourceNotFoundException
-        assertTrue(exception.getMessage().contains("Ponto de coleta não encontrado"));
+        assertTrue(exception.getMessage().contains(nonExistentId.toString()));
     }
 
     @Test
@@ -489,7 +494,6 @@ class CollectionPointServiceTest {
         testPoint.setStatus(CollectionPoint.PointStatus.ACTIVE);
         when(pointRepository.findById(testPoint.getId())).thenReturn(Optional.of(testPoint));
         when(pointRepository.save(any(CollectionPoint.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(auditLogService.logUpdate(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(null);
 
         // Quando: inativar ponto
         CollectionPointDTO result = pointService.inactivatePoint(testPoint.getId(), testEstablishment, "127.0.0.1", "test-agent");

@@ -8,10 +8,10 @@ interface BrandLogoProps {
 export function BrandLogo({ className, priority = false }: BrandLogoProps) {
   return (
     <Image
-      src="/logo-connect-oil.svg"
+      src="/logo-connect-oil.png"
       alt="ConnectOil"
-      width={434}
-      height={458}
+      width={217}
+      height={229}
       priority={priority}
       className={className}
     />
